@@ -8,6 +8,19 @@ from pathlib import Path
 
 def run_jobs(pool_root, jobs, prio=5, poll=0.3, on_wait=None, tag=None):
     root = Path(pool_root)
+    jobs = list(jobs)
+    if any(job.get("gpu") for job in jobs):
+        for path in root.glob("pool.hb*"):
+            if path.name.endswith(".tmp"):
+                continue
+            try:
+                info = json.loads(path.read_text())
+                if isinstance(info, dict) and info.get("gpu") and time.time() - info["t"] < 60:
+                    break
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        else:
+            raise RuntimeError("CUDA jobs require a live pool worker with SE_POOL_CUDA_DEVICE set")
     q, d = root / "queue", root / "done"
     ids = []
     for i, job in enumerate(jobs):

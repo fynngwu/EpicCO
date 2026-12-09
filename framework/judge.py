@@ -65,7 +65,7 @@ def single_core_violation(d, skip=None, allow=None):
         rel = p.relative_to(d)
         if rel.as_posix() in skip or any(part in SKIP_DIRS for part in rel.parts):
             continue
-        if p.is_file() and p.suffix.lower() in (".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".hh", ".rs", ".py", ".java", ".go"):
+        if p.is_file() and p.suffix.lower() in (".c", ".cc", ".cpp", ".cxx", ".cu", ".cuh", ".h", ".hpp", ".hh", ".rs", ".py", ".java", ".go"):
             for i, line in enumerate(p.read_text(errors="ignore").split("\n"), 1):
                 m = MULTI.search(allow.sub(" ", line) if allow is not None else line)
                 if m:
@@ -242,7 +242,8 @@ class Judge:
             sol = od / ("%s__%s.sol" % (h[:8], key))
             log = od / ("%s__%s.log" % (h[:8], key))
             jobs.append({"cmd": self.P.run_cmd(bindir, path, str(sol), T, seed, opts), "cwd": str(od),
-                         "timeout": T + 120 + self.io_slack(path), "stdout": str(log)})
+                         "timeout": T + 120 + self.io_slack(path), "stdout": str(log),
+                         "gpu": (Path(bindir) / ".cuda").is_file()})
             meta.append((h, it, sol, log))
         res = poolclient.run_jobs(self.pool, jobs, prio=prio, tag=self.C.get("name")) if jobs else []
         out, by_h = {}, {}
@@ -254,11 +255,15 @@ class Judge:
             msg = v.get("msg", "")
             if v["ok"] and not ok:
                 msg = "time limit exceeded (%.1fs > %.1fs)" % (r["elapsed"], T)
+            if r.get("gpu") and r["rc"] != 0 and not r["timed_out"]:
+                ok, msg = False, r.get("error") or ("CUDA solver exited with rc=%s" % r["rc"])
             cpu = r.get("cpu_s")
             if ok and cpu is not None and cpu > 1.03 * r["elapsed"] + 2.0:      # one instance, one core
                 ok, msg = False, "used more than one core (CPU time %.1fs in %.1fs of wall clock)" % (cpu, r["elapsed"])
             rec = {"key": key, "name": name, "grp": grp, "seed": seed, "T": T, "elapsed": round(r["elapsed"], 2), "cpu_s": cpu,
                    "rc": r["rc"], "ok": ok, "cost": v["cost"] if ok else None, "msg": msg, "log": str(log), "sol": str(sol)}
+            if r.get("gpu"):
+                rec["gpu"] = r["gpu"]
             out[(h, key)] = rec
             by_h.setdefault(h, []).append(rec)
             if ok and grp == "train" and self.C.get("dynamic_ref"):

@@ -8,12 +8,42 @@ OBJECTIVE = "min"
 INSTANCE_GLOB = "*.tsp"
 
 BUILD = r'''set -eu
+out=$(realpath "$1")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 cp -R SRC "$build_dir/"
 mkdir -p "$build_dir/SRC/OBJ"
-make -C "$build_dir/SRC" -j2 -B CC=gcc
-install -m 0755 "$build_dir/LKH" "$1/solver"
+shopt -s nullglob
+cuda_sources=(CUDA/*.cu)
+if ((${#cuda_sources[@]})); then
+    arch="${SE_CUDA_ARCH:-sm_89}"
+    cp -R CUDA "$build_dir/"
+    cd "$build_dir"
+    mkdir cuda-obj
+    for file in CUDA/*.c; do
+        gcc -O3 -I SRC/INCLUDE -I CUDA -c "$file" -o "cuda-obj/${file##*/}.o"
+    done
+    for file in CUDA/*.cc CUDA/*.cpp CUDA/*.cxx; do
+        g++ -O3 -std=c++17 -I SRC/INCLUDE -I CUDA -c "$file" -o "cuda-obj/${file##*/}.o"
+    done
+    for file in "${cuda_sources[@]}"; do
+        nvcc -O3 -std=c++17 -arch="$arch" -I SRC/INCLUDE -I CUDA -dc "$file" -o "cuda-obj/${file##*/}.o"
+    done
+    cat > epicco-cuda.mk <<'MAKE'
+.PHONY: epicco-cuda
+epicco-cuda: $(OBJ)
+	nvcc -arch=$(CUDA_ARCH) -rdc=true -Xcompiler=-flto=auto -o ../LKH $(OBJ) ../cuda-obj/*.o -lm
+MAKE
+    make -C SRC -j2 -B CC=gcc CUDA_ARCH="$arch" -f Makefile -f ../epicco-cuda.mk epicco-cuda
+else
+    make -C "$build_dir/SRC" -j2 -B CC=gcc
+fi
+install -m 0755 "$build_dir/LKH" "$out/solver"
+if ((${#cuda_sources[@]})); then
+    touch "$out/.cuda"
+else
+    rm -f -- "$out/.cuda"
+fi
 '''
 
 _LENGTH = re.compile(r"\bLength\s*=\s*(-?\d+)\b", re.IGNORECASE)

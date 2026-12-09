@@ -88,6 +88,21 @@ optima of `426` and `7542` respectively. The evaluator records verified cost, wo
 time, and process CPU time in `results.jsonl`.
 See the [TSPLIB optimum list](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/TSP-BEST.html).
 
+## CUDA TSP candidates
+
+Add at least one `CUDA/*.cu` file to an LKH-2 candidate tree. The TSP build links the C
+objects from the existing `SRC/Makefile` with the CUDA objects and any C or C++ sources
+in `CUDA/`. Compile units can share device functions through CUDA device linking. Use C
+linkage for entry points called from LKH's C code. Put `nvcc` on the build PATH. The default
+target is `sm_89` for the RTX 4060. Set `SE_CUDA_ARCH` to override it.
+
+Start the pool with `SE_POOL_CUDA_DEVICE=<GPU UUID or ordinal> python3 framework/pool.py <pool-dir>`.
+The Judge and final evaluator request a GPU for mixed builds and record the assigned device.
+CPU-only builds still run on one CPU core with CUDA hidden. CUDA jobs also use one CPU core,
+and the pool holds an exclusive CUDA lease across cooperating workers of the same user on the
+host. Submit GPU work after a CUDA-enabled worker's heartbeat appears. The stock LKH-2 tree
+continues to use its CPU build.
+
 ## Citation
 
 If you find our solvers or code useful in your research, you can cite our work as follows:

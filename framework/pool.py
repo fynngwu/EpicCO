@@ -8,7 +8,9 @@ Protocol (plain files under <root>):
 Ids sort as priority then submission time, so the queue is FIFO within a priority.
 One job per PHYSICAL core (the first hardware thread of every core in this job's cpuset; the sibling stays idle),
 so a time-limited solver run always owns a whole core.
+A queue entry with "gpu": true also takes the host-local CUDA lock and requires SE_POOL_CUDA_DEVICE.
 """
+import fcntl
 import json
 import os
 import signal
@@ -30,8 +32,26 @@ def phys_slots():
     return sorted(seen.values())
 
 
+def try_cuda_lock():
+    """Allow one CUDA job across this user's workers on the host."""
+    fd = os.open(f"/tmp/epicco-cuda-{os.getuid()}.lock",
+                 os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
 def main(root):
     root = Path(root)
+    gpu_device = os.environ.get("SE_POOL_CUDA_DEVICE", "")
+    if "," in gpu_device or gpu_device == "-1":
+        sys.exit("SE_POOL_CUDA_DEVICE must select a single CUDA device")
     # SE_POOL_WORKER=<id>: an additional worker on the same spool, running in another Slurm job (more cores for one
     # campaign). It keeps its running jobs in its own directory and its own heartbeat file, never touches the main
     # pool's files, and gives its unfinished jobs back to the queue when it is told to stop (SIGTERM, STOP file).
@@ -49,12 +69,12 @@ def main(root):
     live = {}
     tags = {}
     info = {"pid": os.getpid(), "host": os.uname().nodename, "slots": slots, "job": os.environ.get("SLURM_JOB_ID"),
-            "started": time.time()}
+            "started": time.time(), "gpu": gpu_device or None}
     (root / ("pool.info.w" + wid if wid else "pool.info")).write_text(json.dumps(info))
     last_hb = 0.0
     while True:
         now = time.time()
-        for jid, (proc, job, t0, cpu, fo, fe) in list(live.items()):
+        for jid, (proc, job, t0, cpu, fo, fe, gpu_fd) in list(live.items()):
             # reap with wait4 so that the CPU time of the run (process + its waited-for children) is recorded:
             # a run that consumed more CPU seconds than wall-clock seconds used more than one core
             el = now - t0
@@ -86,12 +106,15 @@ def main(root):
                         pass
                 tmp = d / (jid + ".tmp")
                 tmp.write_text(json.dumps({"id": jid, "rc": rc, "elapsed": time.time() - t0, "timed_out": to,
-                                           "cpu": cpu, "start": t0, "cpu_s": job.get("_cpu")}))
+                                           "cpu": cpu, "start": t0, "cpu_s": job.get("_cpu"),
+                                           "gpu": gpu_device if gpu_fd is not None else None}))
                 os.replace(tmp, d / (jid + ".json"))
                 try:
                     (r / (jid + ".json")).unlink()
                 except OSError:
                     pass
+                if gpu_fd is not None:
+                    os.close(gpu_fd)
                 free.append(cpu)
                 del live[jid]
         if free:
@@ -111,9 +134,10 @@ def main(root):
                 if nm not in names:
                     del tags[nm]
             names = [nm for nm in names if nm in tags]
+            gpu_ready = bool(gpu_device)
             while free and names:
                 run = {}
-                for _, (_, lj, _, _, _, _) in live.items():
+                for _, lj, _, _, _, _, _ in live.values():
                     run[lj.get("tag") or ""] = run.get(lj.get("tag") or "", 0) + 1
                 nm = min(names, key=lambda x: (x.split("_")[0], run.get(tags[x], 0), x))
                 names.remove(nm)
@@ -132,28 +156,46 @@ def main(root):
                     except OSError:
                         pass
                     continue
+                gpu_fd = None
+                if job.get("gpu"):
+                    if not gpu_ready:
+                        continue
+                    gpu_fd = try_cuda_lock()
+                    gpu_ready = False
+                    if gpu_fd is None:
+                        continue
                 try:
                     os.replace(q / nm, r / nm)
                 except OSError:
+                    if gpu_fd is not None:
+                        os.close(gpu_fd)
                     continue
                 cpu = free.pop(0)
                 env = dict(os.environ)
                 env.update(job.get("env") or {})
                 env["OMP_NUM_THREADS"] = "1"
+                env["CUDA_VISIBLE_DEVICES"] = gpu_device if gpu_fd is not None else ""
+                fo = fe = None
                 try:
                     fo = open(job["stdout"], "wb")
-                    fe = open(job["stderr"], "wb") if job.get("stderr") else subprocess.STDOUT
+                    fe = open(job["stderr"], "wb") if job.get("stderr") else None
+                    # The child holds the lease if the worker dies before reaping it.
                     proc = subprocess.Popen(job["cmd"], cwd=job.get("cwd"), stdout=fo,
-                                            stderr=(fe if job.get("stderr") else subprocess.STDOUT),
+                                            stderr=fe if fe is not None else subprocess.STDOUT,
                                             stdin=subprocess.DEVNULL, env=env, start_new_session=True,
+                                            pass_fds=() if gpu_fd is None else (gpu_fd,),
                                             preexec_fn=(lambda c=cpu: os.sched_setaffinity(0, {c})))
-                    if not job.get("stderr"):
-                        fe = fo
-                    live[jid] = (proc, job, time.time(), cpu, fo, fe)
+                    live[jid] = (proc, job, time.time(), cpu, fo, fe or fo, gpu_fd)
                 except Exception as ex:   # bad command: report instead of dying
+                    for fh in (fo, fe):
+                        if fh is not None:
+                            fh.close()
+                    if gpu_fd is not None:
+                        os.close(gpu_fd)
                     tmp = d / (jid + ".tmp")
                     tmp.write_text(json.dumps({"id": jid, "rc": -1, "elapsed": 0.0, "timed_out": False, "cpu": cpu,
-                                               "start": time.time(), "error": repr(ex)}))
+                                               "start": time.time(), "error": repr(ex),
+                                               "gpu": gpu_device if gpu_fd is not None else None}))
                     os.replace(tmp, d / (jid + ".json"))
                     try:
                         (r / nm).unlink()
@@ -165,7 +207,8 @@ def main(root):
             # reachable" for the judge, "worker dead" (its runs re-queued) for the main pool
             try:
                 hbt = hbf.with_name(hbf.name + ".tmp")
-                hbt.write_text(json.dumps({"t": now, "live": len(live), "free": len(free), "queued": len(os.listdir(q))}))
+                hbt.write_text(json.dumps({"t": now, "live": len(live), "free": len(free),
+                                           "queued": len(os.listdir(q)), "gpu": gpu_device or None}))
                 os.replace(hbt, hbf)
             except OSError:
                 pass
@@ -184,9 +227,10 @@ def main(root):
                             except OSError:
                                 pass
         if (root / "STOP").exists() and not live:
+            hbf.unlink(missing_ok=True)
             break
         if term or (wid and (root / "STOP").exists()):
-            for jid, (proc, job, t0, cpu, fo, fe) in list(live.items()):     # give the unfinished runs back
+            for jid, (proc, job, t0, cpu, fo, fe, gpu_fd) in list(live.items()):     # give the unfinished runs back
                 try:
                     os.killpg(proc.pid, 9)
                 except OSError:

@@ -108,7 +108,8 @@ def main():
                     else:
                         cmd = P.run_cmd(a["bindir"], str(f), sol, T, seed, s.get("opts", {}))
                     jobs.append({"cmd": cmd, "cwd": str(out / "runs"), "timeout": T * float(a.get("timeout_factor", 1.0)) + 180 + IO(str(f)), "stdout": log,
-                                 "env": a.get("env", {})})
+                                 "env": a.get("env", {}), "gpu": bool(a.get("gpu")) or
+                                 ("bindir" in a and (Path(a["bindir"]) / ".cuda").is_file())})
                     meta.append((aname, sname, f, n, seed, T, sol, log, s.get("opts", {}), a))
     first = list(spec.get("suites_first", []))                       # these suites are finished before the others start
     rank = lambda i: 0 if meta[i][1] in first else 1                 # noqa: E731
@@ -128,10 +129,14 @@ def main():
                 cpu = r.get("cpu_s")
                 multi = cpu is not None and cpu > 1.03 * r["elapsed"] + 2.0          # one instance, one core
                 ok = ok and not multi
+                gpu = r.get("gpu")
+                msg = v.get("msg", "")
+                if gpu and r["rc"] != 0 and not r["timed_out"]:
+                    ok, msg = False, r.get("error") or ("CUDA solver exited with rc=%s" % r["rc"])
                 tr = P.trace(sol, log) if a.get("trace", "plugin") == "plugin" else stdout_trace(log)
                 fo.write(json.dumps({"arm": aname, "suite": sname, "name": f.stem, "n": n, "seed": seed, "T": T,
                                      "elapsed": round(r["elapsed"], 2), "ok": ok, "cost": v["cost"] if v["ok"] else None,
-                                     "overtime": bool(over), "multi_core": bool(multi), "cpu_s": cpu, "msg": v.get("msg", ""),
+                                     "overtime": bool(over), "multi_core": bool(multi), "cpu_s": cpu, "gpu": gpu, "msg": msg,
                                      "trace": thin(tr)}) + "\n")
         print("chunk %d/%d done" % (c // CH + 1, (len(jobs) + CH - 1) // CH), flush=True)
     print("FINAL_EVAL_DONE", flush=True)
