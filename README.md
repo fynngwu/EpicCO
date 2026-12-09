@@ -22,9 +22,16 @@ Each solver produced by the framework has its own repository:
 - Linux (x86-64), Python 3 (standard library only)
 - [proot](https://proot-me.github.io/) for the sandbox, Slurm for the job scripts
 - the compilers of the hosts: g++/gcc; a Rust toolchain for the bin-packing host
-- the Claude Code command-line client; the campaigns of the paper used the model `claude-opus-5-5`. The repository
-  contains no API key and no credential: the sessions use the login of the client installed on the machine (its
-  location can be set with `SE_CRED`), which is made visible inside the sandbox and nowhere else
+- the Claude Code command-line client. The paper's campaigns used `claude-opus-5-5` with Claude Code login
+  credentials (override their location with `SE_CRED`). OpenCode Go uses the setup below.
+
+## OpenCode Go
+
+Set the campaign's `model` to `deepseek-v4.1-flash` in its task JSON or campaign options.
+Provide the token through `SE_OPENCODE_GO_API_KEY` or set `SE_OPENCODE_GO_TOKEN_HELPER` to the path of
+a private executable that prints the token on stdout. Keep the credential outside the checkout.
+EpicCO uses the Claude Code Anthropic Messages endpoint at `https://opencode.ai/inference/go/anthropic`
+and allows `opencode.ai` in the PRoot network configuration for these sessions.
 
 ## Running a campaign
 

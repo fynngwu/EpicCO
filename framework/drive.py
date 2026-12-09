@@ -10,8 +10,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 FW = Path(__file__).resolve().parent
@@ -45,27 +47,68 @@ def ask(box, cmd, args=(), timeout=7200):
     return d.get("text", "")
 
 
+OPENCODE_GO_MODEL = "deepseek-v4.1-flash"
+OPENCODE_GO_HOST = "opencode.ai"
+
+
+def opencode_go_token():
+    token = os.environ.get("SE_OPENCODE_GO_API_KEY")
+    helper = os.environ.get("SE_OPENCODE_GO_TOKEN_HELPER")
+    if not token and helper:
+        try:
+            token = subprocess.run([helper], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   check=True, timeout=10, text=True).stdout.strip()
+        except (OSError, subprocess.SubprocessError, UnicodeError):
+            raise RuntimeError("OpenCode Go token helper failed") from None
+    if not token or any(char.isspace() for char in token):
+        raise RuntimeError("Set SE_OPENCODE_GO_API_KEY or an executable SE_OPENCODE_GO_TOKEN_HELPER")
+    return token
+
+
 def run_session(cd, who, prompt, timeout, tag, model, tick=None):
     """tick(elapsed) is called every few seconds while the session runs; when it returns a string the session is
     ended at once and that string is returned as r["interrupt"]."""
     logs = cd / "logs"
     pf, tf, ef = logs / (tag + ".prompt.md"), logs / (tag + ".jsonl"), logs / (tag + ".err")
-    pf.write_text(prompt)
+    go = model == OPENCODE_GO_MODEL
+    hosts = [OPENCODE_GO_HOST] if go else jail.ALLOW_HOSTS
     env = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1",
            "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
            # second layer of the network block: every child process inherits a dead proxy; only the model API hosts bypass it
            "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
-           "http_proxy": "http://127.0.0.1:9", "NO_PROXY": ",".join(jail.ALLOW_HOSTS), "no_proxy": ",".join(jail.ALLOW_HOSTS)}
+           "http_proxy": "http://127.0.0.1:9", "NO_PROXY": ",".join(hosts), "no_proxy": ",".join(hosts)}
+    args = ["claude", "-p", "--model", model, "--dangerously-skip-permissions",
+            "--disallowedTools", DENY, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+            "--output-format", "stream-json", "--verbose", "--max-turns", "5000"]
+    if go:
+        env.update(ANTHROPIC_BASE_URL=f"https://{OPENCODE_GO_HOST}/inference/go/anthropic",
+                   ANTHROPIC_AUTH_TOKEN=opencode_go_token(),
+                   ANTHROPIC_DEFAULT_HAIKU_MODEL=model, ANTHROPIC_DEFAULT_OPUS_MODEL=model,
+                   ANTHROPIC_DEFAULT_SONNET_MODEL=model,
+                   CLAUDE_CODE_SHELL_PREFIX=jail.REAL_HOME + "/.epicco-go-shell")
+        args += ["--setting-sources", ""]
     marker = "%s:%s" % (cd.name, tag)
     env["SE_SESSION"] = marker
     cpus = jail.alloc_cpus("%s/%s" % (cd.name, who), cores=2)
-    cmd = jail.jail_cmd(cd / who, ["claude", "-p", "--model", model, "--dangerously-skip-permissions",
-                                   "--disallowedTools", DENY, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-                                   "--output-format", "stream-json", "--verbose", "--max-turns", "5000"], env=env, cred=True, cpus=cpus)
-    t0 = time.time()
-    with open(pf, "rb") as fin, open(tf, "wb") as fout, open(ef, "wb") as ferr:
-        p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, env=jail.proot_env(), start_new_session=True)
+    pf.write_text(prompt)
+    # Go uses a separate network configuration and passes the token in the process environment, never in argv.
+    network = tempfile.TemporaryDirectory(prefix="epicco-go-") if go else nullcontext()
+    with network as etc_dir, open(pf, "rb") as fin, open(tf, "wb") as fout, open(ef, "wb") as ferr:
+        binds = ()
+        if go:
+            jail.write_net_files(etc_dir, hosts)
+            shell = Path(etc_dir) / "shell-prefix"
+            # Claude Code passes the assembled tool command as one argument.
+            shell.write_text('#!/bin/sh\nif [ "$1" = "-c" ]; then shift; fi\n'
+                             'unset ANTHROPIC_AUTH_TOKEN\nexec /bin/bash -c "$1"\n')
+            shell.chmod(0o700)
+            binds = ((shell, env["CLAUDE_CODE_SHELL_PREFIX"]),)
+        cmd = jail.jail_cmd(cd / who, args, env=None if go else env, cred=not go,
+                            etc_dir=etc_dir, cpus=cpus, inherit_env=go, binds=binds)
+        child_env = jail.proot_env(jail.jail_env(env) if go else None)
+        t0 = time.time()
+        p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, env=child_env, start_new_session=True)
         (logs / (tag + ".pid")).write_text(str(p.pid))
         timed, interrupt = False, None
         while True:

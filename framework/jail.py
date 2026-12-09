@@ -31,11 +31,11 @@ JAIL_LD = os.environ.get("SE_JAIL_LD", "")
 ALLOW_HOSTS = ["api.anthropic.com", "console.anthropic.com", "platform.claude.com", "claude.ai", "statsig.anthropic.com"]
 
 
-def write_net_files(etc_dir):
+def write_net_files(etc_dir, hosts=ALLOW_HOSTS):
     etc = Path(etc_dir)
     etc.mkdir(parents=True, exist_ok=True)
     lines = ["127.0.0.1 localhost"]
-    for h in ALLOW_HOSTS:
+    for h in hosts:
         try:
             ips = sorted({i[4][0] for i in socket.getaddrinfo(h, 443, proto=socket.IPPROTO_TCP)})
         except Exception:
@@ -160,8 +160,9 @@ def kill_session(marker):
     return n
 
 
-def jail_cmd(home, cmd, cwd=REAL_HOME + "/work", env=None, cred=False, etc_dir=None, cpus=None):
-    """argv that runs `cmd` inside the jail whose home directory is `home` (pinned to `cpus` when given)."""
+def jail_cmd(home, cmd, cwd=REAL_HOME + "/work", env=None, cred=False, etc_dir=None, cpus=None,
+             inherit_env=False, binds=()):
+    """Build the jail command. With inherit_env, pass a clean environment via Popen instead of argv."""
     home = str(prepare_home(home))
     etc = str(etc_dir or (Path(SE) / "common" / "etc"))
     os.makedirs(SE + "/common/empty", exist_ok=True)
@@ -182,20 +183,29 @@ def jail_cmd(home, cmd, cwd=REAL_HOME + "/work", env=None, cred=False, etc_dir=N
         a += ["-b", etc + "/resolv.conf:" + rp]
     if cred:
         a += ["-b", CRED_FILE + ":" + REAL_HOME + "/.claude/.credentials.json"]
+    for source, target in binds:
+        a += ["-b", f"{source}:{target}"]
+    a += ["-w", cwd]
+    if not inherit_env:
+        a += ["env", "-i"] + ["%s=%s" % kv for kv in jail_env(env).items()]
+    a += list(cmd)
+    if cpus:
+        a = ["taskset", "-c", ",".join(str(c) for c in cpus)] + a
+    return a
+
+
+def jail_env(env=None):
     e = {"HOME": REAL_HOME, "TMPDIR": REAL_HOME + "/tmp", "TERM": "dumb", "LANG": "C.UTF-8",
          "PATH": REAL_HOME + "/tools:" + (TOOLCHAIN_IN + "/bin:" if TOOLCHAIN_REAL else "") + (JAIL_PATH + ":" if JAIL_PATH else "") + "/usr/local/bin:/usr/bin:/bin",
          "BASH_ENV": REAL_HOME + "/.bashenv", "PYTHONUNBUFFERED": "1"}
     if JAIL_LD:
         e["LD_LIBRARY_PATH"] = JAIL_LD
     e.update(env or {})
-    a += ["-w", cwd, "env", "-i"] + ["%s=%s" % kv for kv in e.items()] + list(cmd)
-    if cpus:
-        a = ["taskset", "-c", ",".join(str(c) for c in cpus)] + a
-    return a
+    return e
 
 
-def proot_env():
-    e = dict(os.environ)
+def proot_env(env=None):
+    e = dict(os.environ if env is None else env)
     e["PROOT_TMP_DIR"] = SE + "/common/proot_tmp"
     os.makedirs(e["PROOT_TMP_DIR"], exist_ok=True)
     return e

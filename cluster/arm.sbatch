@@ -33,8 +33,12 @@ export SE_POOL="$SE_ROOT/pools/$CAMP"
 C=$SE_ROOT/camp/$CAMP
 echo "$(date '+%F %T') job $SLURM_JOB_ID on $(hostname): $SE_NCPU CPUs = $SE_NPHYS physical cores; pool $SE_NPOOL cores, session CPUs $SE_SESSION_CPUS"
 echo "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2) | g++: $(g++ --version | head -1) | python: $(python3 --version)"
-[ -s "${SE_CRED:-$HOME/.claude/.credentials.json}" ] || { echo "no credentials file (${SE_CRED:-~/.claude/.credentials.json})"; exit 1; }
-echo "project root $SE_ROOT | credentials ${SE_CRED:-$HOME/.claude/.credentials.json}"
+if [ ! -s "${SE_CRED:-$HOME/.claude/.credentials.json}" ] && [ -z "${SE_OPENCODE_GO_API_KEY:-}" ] \
+   && [ ! -x "${SE_OPENCODE_GO_TOKEN_HELPER:-}" ]; then
+  echo "configure Claude credentials or an OpenCode Go token"
+  exit 1
+fi
+echo "project root $SE_ROOT"
 
 mkdir -p "$SE_POOL" logs
 rm -f "$SE_POOL/STOP"
