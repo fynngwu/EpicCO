@@ -13,8 +13,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-POOL = ROOT / "pool_lkh"
-ISLANDS = ["lkh_G3", "lkh_S5", "lkh_S6"]
+POOL = ROOT / os.environ.get("SE_POOL_DIR", "pool_lkh")
+ISLANDS = [x for x in os.environ.get("SE_ISLANDS", "lkh_G3,lkh_S5,lkh_S6").split(",") if x]
+PREFIX = os.environ.get("SE_LOG_PREFIX", "lkh")
 CC_DB = Path(os.path.expanduser("~/.cc-switch/cc-switch.db"))
 
 
@@ -90,20 +91,22 @@ def campaigns():
 
 def main():
     start = None
-    sf = ROOT / "logs" / "lkh_start"
+    sf = ROOT / "logs" / ("%s_start" % PREFIX)
     try:
         start = float(sf.read_text().strip())
     except Exception:
         start = time.time()
-    out_json = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "logs" / "lkh_health.json"
+    out_json = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "logs" / ("%s_health.json" % PREFIX)
     interval = int(sys.argv[2]) if len(sys.argv) > 2 else 30
-    csv_path = ROOT / "logs" / "lkh_health.csv"
+    csv_path = ROOT / "logs" / ("%s_health.csv" % PREFIX)
     new = not csv_path.exists()
     csv = open(csv_path, "a", buffering=1)
     if new:
-        csv.write("time,epoch,load1,cpu_temp_c,gpu_temp_c,gpu_util,gpu_mem_mb,gpu_power_w,sm_mhz,throttle,"
-                  "queue,running,done,requests,input_tokens,output_tokens,cache_read_tokens,cost_usd,"
-                  "G3_v,G3_evals,G3_used_s,G3_last_age,S5_v,S5_evals,S5_used_s,S5_last_age,S6_v,S6_evals,S6_used_s,S6_last_age\n")
+        tags = [n.split("_")[-1] for n in ISLANDS]
+        head = ("time,epoch,load1,cpu_temp_c,gpu_temp_c,gpu_util,gpu_mem_mb,gpu_power_w,sm_mhz,throttle,"
+                "queue,running,done,requests,input_tokens,output_tokens,cache_read_tokens,cost_usd")
+        head += "".join(",%s_v,%s_evals,%s_used_s,%s_last_age" % ((t,) * 4) for t in tags)
+        csv.write(head + "\n")
     while True:
         t = time.time()
         g = gpu()
@@ -127,7 +130,7 @@ def main():
                 "start": int(start), "load1": load1, "cpu_temp_c": ctemp, "gpu": g,
                 "pool": p, "tokens": tok, "campaigns": c}
         try:
-            dl = float((ROOT / "logs" / "lkh_deadline").read_text().strip())
+            dl = float((ROOT / "logs" / ("%s_deadline" % PREFIX)).read_text().strip())
             snap["deadline"] = int(dl)
             snap["remaining_s"] = int(dl - t)
         except Exception:

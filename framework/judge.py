@@ -121,6 +121,13 @@ class Judge:
         rp = self.priv / "fresh" / "ref.json"
         self.fref = json.loads(rp.read_text()) if rp.exists() else {}
         self.toolbin = self.C.get("toolchain_bin") or os.environ.get("SE_TOOLCHAIN_BIN", "/opt/epicco/toolchain/bin")
+        # Task-level resource budget.  The historical campaigns carry no "resources" key and keep the strict
+        # single-core rule; a heterogeneous task declares e.g. {"cpus": 4, "gpu": 1}.  The pool enforces the
+        # cores with affinity and the device with CUDA_VISIBLE_DEVICES, and records measured GPU utilisation.
+        rr = self.C.get("resources") or {}
+        self.res_declared = isinstance(self.C.get("resources"), dict)
+        self.res_cpus = max(1, int(rr.get("cpus", 1)))
+        self.res_gpu = 1 if int(rr.get("gpu", 0)) else 0
 
     def load_train(self):
         """(name, path, size) of the training instances; with a rotating training set, only the active ones."""
@@ -193,8 +200,9 @@ class Judge:
                 return h, None, (b / "FAIL").read_text()
             copy_tree(tree, b / "src")
             (b / "bin").mkdir(parents=True, exist_ok=True)
-            bad = (self.P.locked_violation(b / "src") if hasattr(self.P, "locked_violation") else None) or \
-                single_core_violation(b / "src", getattr(self.P, "LOCKED", None), getattr(self.P, "SCAN_ALLOW", None))
+            bad = (self.P.locked_violation(b / "src") if hasattr(self.P, "locked_violation") else None)
+            if not bad and self.res_cpus == 1:
+                bad = single_core_violation(b / "src", getattr(self.P, "LOCKED", None), getattr(self.P, "SCAN_ALLOW", None))
             if bad:
                 (b / "FAIL").write_text(bad)
                 return h, None, bad
@@ -253,6 +261,9 @@ class Judge:
                     job.update(self.P.job_opts(path) or {})
                 except Exception:
                     pass
+            if self.res_declared:
+                job["cpus"] = self.res_cpus
+                job["gpu"] = self.res_gpu
             jobs.append(job)
             meta.append((h, it, sol, log))
         res = poolclient.run_jobs(self.pool, jobs, prio=prio, tag=self.C.get("name")) if jobs else []
@@ -266,9 +277,20 @@ class Judge:
             if v["ok"] and not ok:
                 msg = "time limit exceeded (%.1fs > %.1fs)" % (r["elapsed"], T)
             cpu = r.get("cpu_s")
-            if ok and cpu is not None and cpu > 1.03 * r["elapsed"] + 2.0:      # one instance, one core
-                ok, msg = False, "used more than one core (CPU time %.1fs in %.1fs of wall clock)" % (cpu, r["elapsed"])
+            budget = max(1, int(r.get("cpu_limit") or self.res_cpus))
+            # Keep the historical strict single-core rule for one-core tasks; a declared multi-core task is
+            # allowed to use its N cores (with a little scheduling slack).
+            if ok and cpu is not None:
+                if budget > 1:
+                    if cpu > 1.15 * budget * r["elapsed"] + 2.0:
+                        ok, msg = False, "used more CPU time than its %d-core budget (CPU time %.1fs in %.1fs of wall clock)" % (
+                            budget, cpu, r["elapsed"])
+                elif cpu > 1.03 * r["elapsed"] + 2.0:
+                    ok, msg = False, "used more than one core (CPU time %.1fs in %.1fs of wall clock)" % (cpu, r["elapsed"])
             rec = {"key": key, "name": name, "grp": grp, "seed": seed, "T": T, "elapsed": round(r["elapsed"], 2), "cpu_s": cpu,
+                   "cpus": budget, "gpu": int(r.get("gpu") or 0),
+                   "gpu_util_max": r.get("gpu_util_max"), "gpu_util_mean": r.get("gpu_util_mean"),
+                   "gpu_mem_max": r.get("gpu_mem_max"),
                    "rc": r["rc"], "ok": ok, "cost": v["cost"] if ok else None, "msg": msg, "log": str(log), "sol": str(sol)}
             out[(h, key)] = rec
             by_h.setdefault(h, []).append(rec)
@@ -1095,6 +1117,17 @@ class Judge:
         L += ["", "Mean gap to the reference (the best cost any run has reached so far; it is not an optimum): this tree %s%%, "
               "committed %s%%, original %s%%. Failed runs of this tree: %d." % (
                   fmt(mc["train_gap"]), fmt(mk["train_gap"]), fmt(m0["train_gap"]), mc["fails"])]
+        if self.res_declared:
+            if self.res_gpu:
+                gu = [r.get("gpu_util_max") for r in cc.values() if r.get("gpu_util_max") is not None]
+                gm = [r.get("gpu_util_mean") for r in cc.values() if r.get("gpu_util_mean") is not None]
+                L += ["", "Resource mode: %d physical core(s) + 1 exclusive GPU. Measured GPU utilisation: max %s%%, mean %s%% "
+                      "(nvidia-smi samples during the timed runs; a CPU-only build shows 0%%)." % (
+                          self.res_cpus,
+                          ("%.0f" % max(gu)) if gu else "n/a",
+                          ("%.0f" % (sum(gm) / len(gm))) if gm else "n/a")]
+            else:
+                L += ["", "Resource mode: %d physical core(s), no GPU." % self.res_cpus]
         bad = [r for r in (cc.get(it[0]) for it in its) if r and not r["ok"]]
         if bad:
             L += ["", "Failed runs:"] + ["- %s seed %d: %s" % (r["name"], r["seed"], r["msg"] or "rc=%s" % r["rc"]) for r in bad[:20]]
@@ -1206,6 +1239,9 @@ class Judge:
              "training instances: %d ; fresh instances in the commit gate: %d (batches %s)" % (
                  len(self.train), sum(len(list((self.priv / "fresh" / b / "inst").glob(self.P.INSTANCE_GLOB))) for b in self.st["active"]),
                  ", ".join(self.st["active"]) or "none yet")]
+        if self.res_declared:
+            L.append("resources: %d physical core(s), %s; the pool sets TSP_THREADS/OMP_NUM_THREADS and pins the run" % (
+                self.res_cpus, "1 exclusive GPU (CUDA_VISIBLE_DEVICES)" if self.res_gpu else "no GPU"))
         if le:
             L.append("last eval: eval_%03d suite=%s tree=%s train gap %s%% hits %d fresh gap %s%%" % (
                 le["id"], le["suite"], le["hash"], fmt(le["m"]["train_gap"]), le["m"]["hits"], fmt(le["m"]["fresh_gap"])))

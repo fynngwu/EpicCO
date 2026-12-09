@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -29,15 +30,18 @@ sys.path.insert(0, str(FW))
 import problems.tsp as P  # noqa: E402
 
 ROOT = Path(os.environ.get("SE_ROOT", FW.parent)).resolve()
-CAMPS = ["lkh_G3", "lkh_S5", "lkh_S6"]
+CAMPS = [x for x in os.environ.get("SE_FINAL_CAMPS", "lkh_G3,lkh_S5,lkh_S6").split(",") if x]
 DEV = ROOT / "data" / "tsp" / "dev10"
-TEST = ROOT / "data" / "tsp" / "test10"
-RES = ROOT / "results" / "lkh_final"
+TEST = Path(os.environ.get("SE_FINAL_TEST", str(ROOT / "data" / "tsp" / "test10")))
+RES = Path(os.environ.get("SE_FINAL_OUT", str(ROOT / "results" / "lkh_final")))
+SERVICE = os.environ.get("SE_FINAL_SERVICE", "epicco-lkh.service")
+STOP_SCRIPT = os.environ.get("SE_FINAL_STOP", str(ROOT / "stop_lkh.sh"))
 RUNS = RES / "runs"
 DEV_SEEDS = [1, 2]
 TEST_SEEDS = [11, 12, 13]
 K = 12
 WORKERS = int(os.environ.get("FINALIZE_WORKERS", "6"))
+RUN_LOCK = threading.Lock()
 
 
 def log(msg):
@@ -52,6 +56,12 @@ def read_json(p, default=None):
         return json.loads(Path(p).read_text())
     except Exception:
         return default
+
+
+def camp_res(camp):
+    c = read_json(ROOT / "camp" / camp / "camp.json", {}) or {}
+    r = c.get("resources") or {}
+    return max(1, int(r.get("cpus", 1))), (1 if int(r.get("gpu", 0)) else 0)
 
 
 def committed_tree(camp):
@@ -87,7 +97,7 @@ def build(tree, tag):
     return solver
 
 
-def run_one(solver, inst, seed, tag):
+def run_one(solver, inst, seed, tag, serial=False):
     n = P.size(str(inst))
     T = P.time_limit(n)
     out = RUNS / tag / inst.stem
@@ -100,23 +110,29 @@ def run_one(solver, inst, seed, tag):
         prog.unlink()
     cmd = [str(solver), str(inst), str(sol), "-t", "%.2f" % T, "-seed", str(seed),
            "-progress", str(prog), "-k", str(K)]
-    t0 = time.time()
+    if serial:
+        RUN_LOCK.acquire()
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=T + 120)
-        rc = r.returncode
-    except subprocess.TimeoutExpired:
-        rc = -1
-    el = time.time() - t0
+        t0 = time.time()
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=T + 120)
+            rc = r.returncode
+        except subprocess.TimeoutExpired:
+            rc = -1
+        el = time.time() - t0
+    finally:
+        if serial:
+            RUN_LOCK.release()
     v = P.verify(str(inst), str(sol))
     return {"instance": inst.stem, "size": n, "seed": seed, "cost": v["cost"], "ok": bool(v["ok"]),
             "msg": v["msg"], "elapsed": round(el, 3), "rc": rc, "progress": str(prog)}
 
 
-def eval_tree(solver, inst_dir, seeds, tag):
+def eval_tree(solver, inst_dir, seeds, tag, serial=False):
     insts = sorted(inst_dir.glob("*.tsp"))
     jobs = [(s, i) for i in insts for s in seeds]
-    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        res = list(ex.map(lambda j: run_one(solver, j[1], j[0], tag), jobs))
+    with ThreadPoolExecutor(max_workers=1 if serial else WORKERS) as ex:
+        res = list(ex.map(lambda j: run_one(solver, j[1], j[0], tag, serial), jobs))
     return res
 
 
@@ -240,9 +256,9 @@ def stop_campaigns():
             (ROOT / "camp" / c / "STOP").write_text("finalize\n")
         except OSError:
             pass
-    subprocess.run(["systemctl", "--user", "stop", "epicco-lkh.service"],
+    subprocess.run(["systemctl", "--user", "stop", SERVICE],
                    capture_output=True, text=True)
-    subprocess.run([str(ROOT / "stop_lkh.sh")], capture_output=True, text=True)
+    subprocess.run([STOP_SCRIPT], capture_output=True, text=True)
     pool = ROOT / "pool_lkh"
     try:
         (pool / "STOP").write_text("finalize\n")
@@ -359,7 +375,8 @@ def main():
     best_solver = Path(best["solver"])
 
     log("test set: best vs original, seeds %s" % TEST_SEEDS)
-    rows_best = eval_tree(best_solver, TEST, TEST_SEEDS, "test_best")
+    best_gpu = camp_res(best["camp"])[1]
+    rows_best = eval_tree(best_solver, TEST, TEST_SEEDS, "test_best", serial=bool(best_gpu))
     rows_orig = eval_tree(orig_solver, TEST, TEST_SEEDS, "test_v0")
 
     def index(rows):
@@ -403,7 +420,8 @@ def main():
     if ref:
         try:
             ref_solver = build(Path(ref["tree"]), "refused_%s_%s" % (ref["camp"], ref["hash"]))
-            ref_rows = eval_tree(ref_solver, TEST, TEST_SEEDS, "test_refused")
+            ref_rows = eval_tree(ref_solver, TEST, TEST_SEEDS, "test_refused",
+                                 serial=bool(camp_res(ref["camp"])[1]))
             ref_summary = compare(ref_rows, rows_orig)
             ref_summary.update({"camp": ref["camp"], "hash": ref["hash"],
                                 "dev_t": ref["t"], "dev_mean_diff_pct": ref["mean_pct"]})

@@ -18,11 +18,12 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-POOL = ROOT / "pool_lkh"
-ISLANDS = ["lkh_G3", "lkh_S5", "lkh_S6"]
-LOG = ROOT / "logs" / "lkh_watchdog.log"
-HEALTH = ROOT / "logs" / "lkh_health.json"
-STATE = ROOT / "logs" / "lkh_watchdog_state.json"
+POOL = ROOT / os.environ.get("SE_POOL_DIR", "pool_lkh")
+ISLANDS = [x for x in os.environ.get("SE_ISLANDS", "lkh_G3,lkh_S5,lkh_S6").split(",") if x]
+PREFIX = os.environ.get("SE_LOG_PREFIX", "lkh")
+LOG = ROOT / "logs" / ("%s_watchdog.log" % PREFIX)
+HEALTH = ROOT / "logs" / ("%s_health.json" % PREFIX)
+STATE = ROOT / "logs" / ("%s_watchdog_state.json" % PREFIX)
 
 
 def log(msg):
@@ -62,7 +63,7 @@ def gpu_temp():
 def main():
     deadline = None
     try:
-        deadline = float((ROOT / "logs" / "lkh_deadline").read_text().strip())
+        deadline = float((ROOT / "logs" / ("%s_deadline" % PREFIX)).read_text().strip())
     except Exception:
         pass
     st = load_state()

@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Pinned single-core worker pool. Runs INSIDE a Slurm allocation (sbatch --wrap "python3 pool.py <root>").
+"""Pinned multi-core worker pool. Runs INSIDE a Slurm allocation (sbatch --wrap "python3 pool.py <root>").
 
 Protocol (plain files under <root>):
-  queue/<id>.json    {"cmd": [...], "cwd": str|None, "timeout": seconds, "stdout": path, "stderr": path|None, "env": {...}}
+  queue/<id>.json    {"cmd": [...], "cwd": str|None, "timeout": seconds, "stdout": path, "stderr": path|None,
+                      "env": {...}, "cpus": N, "gpu": 0|1}
   running/<id>.json  the same file while the job runs
-  done/<id>.json     {"id", "rc", "elapsed", "timed_out", "cpu", "start"}
+  done/<id>.json     {"id", "rc", "elapsed", "timed_out", "cpu", "cpus", "cpu_limit", "start", "cpu_s",
+                      "gpu_util_max", "gpu_mem_max"}
 Ids sort as priority then submission time, so the queue is FIFO within a priority.
-One job per PHYSICAL core (the first hardware thread of every core in this job's cpuset; the sibling stays idle),
-so a time-limited solver run always owns a whole core.
+A job asks for N physical cores (default 1) and optionally one whole GPU.  The N cores are the first hardware
+thread of N distinct physical cores, never the SMT siblings of each other; the process is pinned to them with
+sched_setaffinity and OMP/TSP thread counts are set to N.  A GPU job starts only when a device is free and gets
+CUDA_VISIBLE_DEVICES; the pool samples the device while the job runs so that "used a GPU" is measured, not assumed.
 """
 import json
 import os
@@ -63,7 +67,7 @@ def main(root):
     last_hb = 0.0
     while True:
         now = time.time()
-        for jid, (proc, job, t0, cpu, fo, fe, gpu) in list(live.items()):
+        for jid, (proc, job, t0, cores, fo, fe, gpu) in list(live.items()):
             # reap with wait4 so that the CPU time of the run (process + its waited-for children) is recorded:
             # a run that consumed more CPU seconds than wall-clock seconds used more than one core
             el = now - t0
@@ -95,13 +99,19 @@ def main(root):
                         pass
                 tmp = d / (jid + ".tmp")
                 tmp.write_text(json.dumps({"id": jid, "rc": rc, "elapsed": time.time() - t0, "timed_out": to,
-                                           "cpu": cpu, "start": t0, "cpu_s": job.get("_cpu")}))
+                                           "cpu": cores[0], "cpus": cores, "cpu_limit": len(cores),
+                                           "start": t0, "cpu_s": job.get("_cpu"),
+                                           "gpu": gpu,
+                                           "gpu_util_max": job.get("_gpu_util_max"),
+                                           "gpu_util_mean": (job["_gpu_util_sum"] / job["_gpu_samples"]
+                                                             if job.get("_gpu_samples") else None),
+                                           "gpu_mem_max": job.get("_gpu_mem_max")}))
                 os.replace(tmp, d / (jid + ".json"))
                 try:
                     (r / (jid + ".json")).unlink()
                 except OSError:
                     pass
-                free.append(cpu)
+                free.extend(cores)
                 if gpu is not None:
                     gpu_free.append(gpu)
                 del live[jid]
@@ -148,7 +158,23 @@ def main(root):
                             pass
                         names.remove(cand_nm)
                         continue
+                    need = max(1, int(cand_job.get("cpus", 1)))
+                    if need > len(slots):
+                        jid = cand_nm[:-5]
+                        tmp = d / (jid + ".tmp")
+                        tmp.write_text(json.dumps({"id": jid, "rc": -2, "elapsed": 0.0, "timed_out": False,
+                                                   "cpu": None, "start": time.time(),
+                                                   "error": "job requests %d cores but the pool has %d" % (need, len(slots))}))
+                        os.replace(tmp, d / (jid + ".json"))
+                        try:
+                            (q / cand_nm).unlink()
+                        except OSError:
+                            pass
+                        names.remove(cand_nm)
+                        continue
                     if cand_job.get("gpu") and not gpu_free:
+                        continue
+                    if need > len(free):
                         continue
                     nm, job = cand_nm, cand_job
                     break
@@ -170,10 +196,15 @@ def main(root):
                     os.replace(q / nm, r / nm)
                 except OSError:
                     continue
-                cpu = free.pop(0)
+                ncpu = max(1, int(job.get("cpus", 1)))
+                cores = [free.pop(0) for _ in range(ncpu)]
                 env = dict(os.environ)
                 env.update(job.get("env") or {})
-                env["OMP_NUM_THREADS"] = "1"
+                env["OMP_NUM_THREADS"] = str(ncpu)
+                env["MKL_NUM_THREADS"] = str(ncpu)
+                env["OPENBLAS_NUM_THREADS"] = str(ncpu)
+                env["TSP_THREADS"] = str(ncpu)
+                env["TSP_CPUS"] = str(ncpu)
                 gpu = None
                 if job.get("gpu"):
                     gpu = gpu_free.pop(0)
@@ -185,22 +216,39 @@ def main(root):
                     proc = subprocess.Popen(job["cmd"], cwd=job.get("cwd"), stdout=fo,
                                             stderr=(fe if job.get("stderr") else subprocess.STDOUT),
                                             stdin=subprocess.DEVNULL, env=env, start_new_session=True,
-                                            preexec_fn=(lambda c=cpu: os.sched_setaffinity(0, {c})))
+                                            preexec_fn=(lambda cs=cores: os.sched_setaffinity(0, set(cs))))
                     if not job.get("stderr"):
                         fe = fo
-                    live[jid] = (proc, job, time.time(), cpu, fo, fe, gpu)
+                    live[jid] = (proc, job, time.time(), cores, fo, fe, gpu)
                 except Exception as ex:   # bad command: report instead of dying
                     tmp = d / (jid + ".tmp")
-                    tmp.write_text(json.dumps({"id": jid, "rc": -1, "elapsed": 0.0, "timed_out": False, "cpu": cpu,
-                                               "start": time.time(), "error": repr(ex)}))
+                    tmp.write_text(json.dumps({"id": jid, "rc": -1, "elapsed": 0.0, "timed_out": False,
+                                               "cpu": cores[0], "cpus": cores, "start": time.time(),
+                                               "error": repr(ex)}))
                     os.replace(tmp, d / (jid + ".json"))
                     try:
                         (r / nm).unlink()
                     except OSError:
                         pass
-                    free.append(cpu)
+                    free.extend(cores)
                     if gpu is not None:
                         gpu_free.append(gpu)
+        # Sample the device of every live GPU job: the evaluation records measured utilisation, never a build marker.
+        for jid, (proc, job, t0, cores, fo, fe, gpu) in list(live.items()):
+            if gpu is not None and now - job.get("_gpu_t", 0.0) > 2.0:
+                job["_gpu_t"] = now
+                try:
+                    qout = subprocess.run(
+                        ["nvidia-smi", "--id=%s" % gpu, "--query-gpu=utilization.gpu,memory.used",
+                         "--format=csv,noheader,nounits"],
+                        capture_output=True, text=True, timeout=3).stdout.strip().splitlines()[0]
+                    util, mem = [float(x) for x in qout.split(",")[:2]]
+                    job["_gpu_util_max"] = max(job.get("_gpu_util_max", 0.0), util)
+                    job["_gpu_util_sum"] = job.get("_gpu_util_sum", 0.0) + util
+                    job["_gpu_samples"] = job.get("_gpu_samples", 0) + 1
+                    job["_gpu_mem_max"] = max(job.get("_gpu_mem_max", 0.0), mem)
+                except Exception:
+                    pass
         if now - last_hb > 10:
             # atomic (11-16): write_text truncates first, and a reader that came in between saw an empty file = "pool not
             # reachable" for the judge, "worker dead" (its runs re-queued) for the main pool
@@ -228,7 +276,7 @@ def main(root):
         if (root / "STOP").exists() and not live:
             break
         if term or (wid and (root / "STOP").exists()):
-            for jid, (proc, job, t0, cpu, fo, fe, gpu) in list(live.items()):     # give the unfinished runs back
+            for jid, (proc, job, t0, cores, fo, fe, gpu) in list(live.items()):     # give the unfinished runs back
                 try:
                     os.killpg(proc.pid, 9)
                 except OSError:

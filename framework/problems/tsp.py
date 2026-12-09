@@ -222,6 +222,13 @@ def io_slack(path):
 
 
 BUILD = r'''set -e
+# A heterogeneous solver may bring its own build script: src/build.sh receives the output
+# directory as $1 and must leave an executable named solver there.
+if [ -f src/build.sh ]; then
+  bash src/build.sh "$1"
+  if ls src/*.cu >/dev/null 2>&1; then touch "$1/USE_GPU"; fi
+  exit 0
+fi
 # LKH-3 layout: the version tree holds src/ with the LKH sources and the
 # single-process adapter (the judge copies v0/src to <build>/src, so the
 # problem sources are under src/ again).  The adapter's Makefile links LKH
