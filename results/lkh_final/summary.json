@@ -1,0 +1,327 @@
+{
+ "finished": "2026-12-09 10:07:28",
+ "deadline": "2026-12-09 10:03:05",
+ "seeds": [
+  11,
+  12,
+  13
+ ],
+ "budget_rule": "max(1, min(30, n/200)) s per run",
+ "islands": [
+  {
+   "camp": "lkh_G3",
+   "version": 0,
+   "hash": "0e082d2c1781a32c",
+   "dev_gap_mean_pct": 0.015271878517948423,
+   "dev_gaps": [
+    0.0,
+    0.0,
+    0.0,
+    0.10903698534543427,
+    0.03504099796762805,
+    0.00864080186642191,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tree": "/home/wufy/epicco/camp/lkh_G3/enh/work/committed"
+  },
+  {
+   "camp": "lkh_S5",
+   "version": 0,
+   "hash": "0e082d2c1781a32c",
+   "dev_gap_mean_pct": 0.015271878517948423,
+   "dev_gaps": [
+    0.0,
+    0.0,
+    0.0,
+    0.10903698534543427,
+    0.03504099796762805,
+    0.00864080186642191,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tree": "/home/wufy/epicco/camp/lkh_S5/enh/work/committed"
+  },
+  {
+   "camp": "lkh_S6",
+   "version": 0,
+   "hash": "0e082d2c1781a32c",
+   "dev_gap_mean_pct": 0.015271878517948423,
+   "dev_gaps": [
+    0.0,
+    0.0,
+    0.0,
+    0.10903698534543427,
+    0.03504099796762805,
+    0.00864080186642191,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "tree": "/home/wufy/epicco/camp/lkh_S6/enh/work/committed"
+  }
+ ],
+ "best": {
+  "camp": "lkh_G3",
+  "version": 0,
+  "hash": "0e082d2c1781a32c",
+  "dev_gap_mean_pct": 0.015271878517948423
+ },
+ "per_instance": [
+  {
+   "instance": "tsp_c100_T1",
+   "size": 100,
+   "best": 3475.0,
+   "orig": 3475.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_u100_T1",
+   "size": 100,
+   "best": 8325.0,
+   "orig": 8325.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_c200_T1",
+   "size": 200,
+   "best": 6477.0,
+   "orig": 6477.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_u200_T1",
+   "size": 200,
+   "best": 10254.0,
+   "orig": 10254.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_c500_T1",
+   "size": 500,
+   "best": 12979.0,
+   "orig": 12979.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_u500_T1",
+   "size": 500,
+   "best": 16448.0,
+   "orig": 16448.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_c800_T1",
+   "size": 800,
+   "best": 15807.666666666666,
+   "orig": 15807.666666666666,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_u800_T1",
+   "size": 800,
+   "best": 20731.0,
+   "orig": 20731.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_c1000_T1",
+   "size": 1000,
+   "best": 16953.0,
+   "orig": 16953.0,
+   "diff_pct": 0.0
+  },
+  {
+   "instance": "tsp_u1000_T1",
+   "size": 1000,
+   "best": 22970.0,
+   "orig": 22970.0,
+   "diff_pct": 0.0
+  }
+ ],
+ "per_size_gap_pct": {
+  "100": 0.0,
+  "200": 0.0,
+  "500": 0.0,
+  "800": 0.0,
+  "1000": 0.0
+ },
+ "overall_gap_pct_equal_size": 0.0,
+ "wins_losses_ties": [
+  0,
+  0,
+  10
+ ],
+ "time_to_target": {
+  "seed_runs": 30,
+  "hits": 30,
+  "hit_rate": 1.0,
+  "mean_lead_s": 0.08839999999999999
+ },
+ "failed_runs": [],
+ "best_refused": {
+  "per_instance": [
+   {
+    "instance": "tsp_c100_T1",
+    "size": 100,
+    "cand": 3475.0,
+    "orig": 3475.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_u100_T1",
+    "size": 100,
+    "cand": 8325.0,
+    "orig": 8325.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_c200_T1",
+    "size": 200,
+    "cand": 6477.0,
+    "orig": 6477.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_u200_T1",
+    "size": 200,
+    "cand": 10254.0,
+    "orig": 10254.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_c500_T1",
+    "size": 500,
+    "cand": 12979.0,
+    "orig": 12979.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_u500_T1",
+    "size": 500,
+    "cand": 16448.0,
+    "orig": 16448.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_c800_T1",
+    "size": 800,
+    "cand": 15805.0,
+    "orig": 15807.666666666666,
+    "diff_pct": -0.016869451531953406
+   },
+   {
+    "instance": "tsp_u800_T1",
+    "size": 800,
+    "cand": 20731.666666666668,
+    "orig": 20731.0,
+    "diff_pct": 0.003215795989919279
+   },
+   {
+    "instance": "tsp_c1000_T1",
+    "size": 1000,
+    "cand": 16953.0,
+    "orig": 16953.0,
+    "diff_pct": 0.0
+   },
+   {
+    "instance": "tsp_u1000_T1",
+    "size": 1000,
+    "cand": 22970.0,
+    "orig": 22970.0,
+    "diff_pct": 0.0
+   }
+  ],
+  "per_size_gap_pct": {
+   "100": 0.0,
+   "200": 0.0,
+   "500": 0.0,
+   "800": -0.006826827771017063,
+   "1000": 0.0
+  },
+  "overall_gap_pct_equal_size": -0.0013653655542034127,
+  "wins_losses_ties": [
+   1,
+   1,
+   8
+  ],
+  "time_to_target": {
+   "seed_runs": 30,
+   "hits": 28,
+   "hit_rate": 0.9333333333333333,
+   "mean_lead_s": 0.14025
+  },
+  "failed_runs": [],
+  "camp": "lkh_G3",
+  "hash": "5bc6c467a168eeeb",
+  "dev_t": -1.43,
+  "dev_mean_diff_pct": -0.0157
+ },
+ "resources": {
+  "samples": 1440,
+  "start": "2026-12-08 22:03:05",
+  "end": "2026-12-09 10:03:50",
+  "gpu_temp_max_c": 74.0,
+  "gpu_temp_mean_c": 45.52569444444445,
+  "cpu_temp_max_c": 83.0,
+  "gpu_util_max": 100.0,
+  "gpu_util_mean": 0.8333333333333334,
+  "gpu_power_max_w": 87.7,
+  "load1_max": 12.73,
+  "load1_mean": 7.764381944444456,
+  "requests": 5378,
+  "input_tokens": 68686510,
+  "output_tokens": 6810504,
+  "cache_read_tokens": 425172480,
+  "cost_usd": 0.0,
+  "G3_evals": 43,
+  "S5_evals": 23,
+  "S6_evals": 28
+ },
+ "ledgers": {
+  "lkh_G3": {
+   "versions": 0,
+   "commits": 0,
+   "evals": 43,
+   "first_t": 1796738625.911621,
+   "last_t": 1796780477.293135,
+   "events": {
+    "calib": 1,
+    "claim": 7,
+    "eval": 43,
+    "commit_refused": 40
+   }
+  },
+  "lkh_S5": {
+   "versions": 0,
+   "commits": 0,
+   "evals": 23,
+   "first_t": 1796738628.1377158,
+   "last_t": 1796779960.5050688,
+   "events": {
+    "calib": 1,
+    "claim": 27,
+    "eval": 23,
+    "commit_refused": 21
+   }
+  },
+  "lkh_S6": {
+   "versions": 0,
+   "commits": 0,
+   "evals": 28,
+   "first_t": 1796738637.9307299,
+   "last_t": 1796771396.7236998,
+   "events": {
+    "calib": 1,
+    "claim": 12,
+    "eval": 28,
+    "commit_refused": 24
+   }
+  }
+ }
+}

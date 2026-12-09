@@ -1,0 +1,11 @@
+2026-12-09 10:12:48 build v0 from /home/wufy/epicco/camp/lkh_G3/priv/versions/v0/src
+2026-12-09 10:12:48 build g3_final from /home/wufy/epicco/camp/lkh_G3/enh/work/src
+2026-12-09 10:12:50 build s5_final from /home/wufy/epicco/camp/lkh_S5/enh/work/src
+2026-12-09 10:12:53 build s6_final from /home/wufy/epicco/camp/lkh_S6/enh/work/src
+2026-12-09 10:12:59 test eval v0
+2026-12-09 10:13:13 test eval g3_final
+2026-12-09 10:13:26 test eval s5_final
+2026-12-09 10:13:40 test eval s6_final
+2026-12-09 10:13:53 g3_final: equal-size gap -0.0014% (1W/1L/8T), hit 28/30
+2026-12-09 10:13:53 s5_final: equal-size gap -0.0017% (1W/0L/9T), hit 30/30
+2026-12-09 10:13:53 s6_final: equal-size gap -0.0017% (1W/0L/9T), hit 30/30

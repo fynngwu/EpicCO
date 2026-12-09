@@ -1,0 +1,31 @@
+2026-12-08 22:12:34 build lkh_G3 from /home/wufy/epicco/camp/lkh_G3/enh/work/committed
+2026-12-08 22:12:34 lkh_G3 v0 dev mean gap 0.0000%
+2026-12-08 22:12:34 build lkh_S5 from /home/wufy/epicco/camp/lkh_S5/enh/work/committed
+2026-12-08 22:12:35 lkh_S5 v0 dev mean gap 0.0000%
+2026-12-08 22:12:35 build lkh_S6 from /home/wufy/epicco/camp/lkh_S6/enh/work/committed
+2026-12-08 22:12:35 lkh_S6 v0 dev mean gap 0.0000%
+2026-12-08 22:12:35 best island: lkh_G3 v0
+2026-12-08 22:12:35 build v0 from /home/wufy/epicco/camp/lkh_G3/priv/versions/v0
+2026-12-08 22:13:05 lkh_G3 v0 dev mean gap 0.0000%
+2026-12-08 22:13:05 lkh_S5 v0 dev mean gap 0.0000%
+2026-12-08 22:13:05 lkh_S6 v0 dev mean gap 0.0000%
+2026-12-08 22:13:05 best island: lkh_G3 v0
+2026-12-08 22:13:05 build v0 from /home/wufy/epicco/camp/lkh_G3/priv/versions/v0/src
+2026-12-08 22:13:06 test set: best vs original, seeds [11, 12, 13]
+2026-12-08 22:13:34 wrote /home/wufy/epicco/results/lkh_final/tables.md
+2026-12-09 09:02:13 lkh_G3 v0 dev mean gap 0.0000%
+2026-12-09 09:02:13 lkh_S5 v0 dev mean gap 0.0000%
+2026-12-09 09:02:13 lkh_S6 v0 dev mean gap 0.0000%
+2026-12-09 09:02:13 best island: lkh_G3 v0
+2026-12-09 09:02:13 test set: best vs original, seeds [11, 12, 13]
+2026-12-09 09:03:33 build refused_lkh_G3_5bc6c467a168eeeb from /home/wufy/epicco/camp/lkh_G3/priv/builds/5bc6c467a168eeeb/src
+2026-12-09 09:04:13 refused candidate lkh_G3/5bc6c467a168eeeb: test equal-size gap -0.0014%
+2026-12-09 09:04:13 wrote /home/wufy/epicco/results/lkh_final/tables.md
+2026-12-09 10:06:11 stopping campaigns
+2026-12-09 10:06:26 lkh_G3 v0 dev mean gap 0.0153%
+2026-12-09 10:06:36 lkh_S5 v0 dev mean gap 0.0153%
+2026-12-09 10:06:46 lkh_S6 v0 dev mean gap 0.0153%
+2026-12-09 10:06:46 best island: lkh_G3 v0
+2026-12-09 10:06:46 test set: best vs original, seeds [11, 12, 13]
+2026-12-09 10:07:28 refused candidate lkh_G3/5bc6c467a168eeeb: test equal-size gap -0.0014%
+2026-12-09 10:07:28 wrote /home/wufy/epicco/results/lkh_final/tables.md

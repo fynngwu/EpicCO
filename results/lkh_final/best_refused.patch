@@ -1,0 +1,16 @@
+diff -ruN '--exclude=*.o' '--exclude=solver' /home/wufy/epicco/camp/lkh_G3/priv/versions/v0/src/src/epicco_cli.c /home/wufy/epicco/camp/lkh_G3/priv/builds/5bc6c467a168eeeb/src/src/epicco_cli.c
+--- /home/wufy/epicco/camp/lkh_G3/priv/versions/v0/src/src/epicco_cli.c	2026-12-08 20:59:21.000000000 +0800
++++ /home/wufy/epicco/camp/lkh_G3/priv/builds/5bc6c467a168eeeb/src/src/epicco_cli.c	2026-12-08 22:16:35.464750451 +0800
+@@ -274,6 +274,12 @@
+         snprintf(buf, sizeof buf, "%d", k);
+         append_param(f, "MAX_CANDIDATES", buf);
+     }
++    /* Limit the breadth of the sequential move search.  The default
++       (unlimited) explores every candidate at each level of the 5-opt
++       recursion; on instances with many equal-length edges this makes a
++       single LK trial very expensive.  A small breadth keeps each trial
++       cheap so many more trials fit in the same wall-clock budget. */
++    append_param(f, "MAX_BREADTH", "3");
+     append_param(f, "TRACE_LEVEL", "0");
+     for (i = 0; i < nparams; i++)
+         add_param_string(f, params[i]);
