@@ -160,9 +160,62 @@ Statistical claims use a separate analysis of the frozen solvers on held-out
 results, which include verified curves and time to the published reference when
 configured.
 
-The local Pool uses one logical CPU per available physical core. Reserve the Agent's
-CPU cores and their SMT siblings using Pool affinity or `SE_POOL_EXCLUDE`. Set
-`SE_POOL_CUDA_DEVICE` for the existing exclusive GPU scheduling.
+### Running the formal development campaign on the RTX 4060
+
+The formal task runs DSF from stock LKH-2.0.12 on ten development instances with
+three seeds per instance. The launcher uses the 12-hour Agent budget and a
+three-hour session cap. Agent and Judge use two physical cores and their SMT
+siblings. The Pool uses one logical CPU on each of the other six cores. Each
+active solver takes one CPU slot; a mixed solver also takes one GPU slot.
+
+The generic Pool defaults to one exclusive GPU slot. The development launcher
+defaults to two slots on a private CUDA MPS server. Set `SE_POOL_CUDA_SLOTS` to
+change concurrency or set `SE_POOL_CUDA_MPS=0 SE_POOL_CUDA_SLOTS=1` for exclusive
+development. The host-local lease prevents cooperating Pools from overlapping
+GPU work across workers. Full evaluation reruns both trees under the same Pool
+policy. Development caches distinguish GPU slot counts and backends. Run the
+independent held-out evaluation on a separate one-slot Pool without MPS, after
+the development Pool has stopped. The formal TSP evaluator rejects concurrent or
+MPS workers for GPU work.
+
+On this split the screen selects two instances. At the formal deadlines, two
+CPU-only trees would occupy roughly 4 minutes for the screen and 23 minutes for
+the full suite on six CPU slots. Two CUDA trees with two slots would occupy about
+12 and 69 minutes, respectively. Exclusive GPU pairing would occupy about 24 and
+137 minutes. These are deadline-based estimates, before build, queue, and
+dispatch overhead. Solvers may return much sooner and the screen can reuse
+cached results.
+
+Use `ctl.py eval --async full "<hypothesis>"` for long evaluations and
+`ctl.py result <request-id>` for short progress checks. Ordinary session rollover
+leaves the Judge and its in-flight request running. The next prompt shows pending
+requests, the latest completed result, and the accepted version. Record the
+hypothesis and next action in `NOTES.md` before submission, then update it after
+the result. Leave time to collect the result and decide before the campaign
+budget expires. An operator stop ends the Agent, Judge and Pool. On relaunch,
+check the latest completed report and resubmit an interrupted evaluation if
+needed. Resume with the same campaign name and GPU policy.
+
+From the remote checkout, with an executable private OpenCode Go token helper:
+
+```sh
+cd ~/epicco-research
+export SE_OPENCODE_GO_TOKEN_HELPER="$PWD/common/tsp-baseline/opencode-go-token-helper"
+nohup framework/tsp_experiment.sh start tsp-formal \
+  > common/tsp-baseline/tsp-formal.launch.log 2>&1 < /dev/null &
+
+framework/tsp_experiment.sh status tsp-formal
+framework/tsp_experiment.sh logs tsp-formal
+framework/tsp_experiment.sh stop tsp-formal
+```
+
+Campaign artifacts are under `common/tsp-baseline/experiments/tsp-formal/`. Status
+reports Pool CPU slots, active and queued jobs, and the current GPU policy. The
+launcher starts a private MPS daemon, calibrates stock LKH once and reuses the
+campaign on restart. Use `nvidia-smi dmon -s um -d 1` for GPU utilization and
+memory, and `ps -eo pid,psr,pcpu,comm --sort=-pcpu | head -20` for CPU activity.
+The campaign log directory holds the Agent session transcripts and per-candidate
+reports are in `enh/work/runs/` inside the campaign.
 
 ## Citation
 

@@ -19,6 +19,8 @@ from pathlib import Path
 FW = Path(__file__).resolve().parent
 sys.path.insert(0, str(FW))
 import jail          # noqa: E402
+import tsp_protocol  # noqa: E402
+from judge import Judge  # noqa: E402
 
 DENY = ("Monitor,ScheduleWakeup,TaskOutput,TaskStop,Agent,Task,Workflow,CronCreate,CronDelete,CronList,WebSearch,"
         "WebFetch,PushNotification,RemoteTrigger,SendMessage,EnterWorktree,ExitWorktree,Artifact,NotebookEdit,Skill")
@@ -162,12 +164,20 @@ def fill(tpl, **kw):
     return tpl.format_map(D(kw))
 
 
-def enh_prompt(cd, C, n):
+def enh_prompt(cd, C, n, session_seconds=None, campaign_seconds=None):
     pr = C["prompt"]
     fresh = bool(C.get("fresh"))
     kw = dict(pr)
+    if C.get("selection") == tsp_protocol.PROTOCOL:
+        # An in-flight evaluation owns the request loop. Use the same status reader without queuing behind it.
+        status = Judge(cd).do_status()[1]
+        if session_seconds is not None and campaign_seconds is not None:
+            kw["time_left"] = ("At session start, this session has about %.0f minutes and the campaign has about %.0f "
+                               "minutes of Agent time left." % (session_seconds / 60, campaign_seconds / 60))
+    else:
+        status = ask(cd / "enh" / "work" / "box", "status")
     kw.update(session=n, cwd=jail.REAL_HOME + "/work", n_train=C["n_train"],
-              status=ask(cd / "enh" / "work" / "box", "status"),
+              status=status,
               fresh_text=("To keep it that way, new instances of the same problem class are delivered to `instances/fresh/` "
                           "while you work (announced in `NOTICES.md`); they have no best-known values, so their gap is "
                           "measured against the best cost any version has reached on them.\n") if fresh else "",
@@ -256,7 +266,9 @@ def main(camp_dir):
 
     def save():
         with lock:
-            sp.write_text(json.dumps(st, indent=1))
+            tmp = sp.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(st, indent=1))
+            os.replace(tmp, sp)
 
     # RESUME. A driver that died with its job (node failure, time limit, cancel) left: the elapsed time of the session
     # that was running (recorded every 30 s as "inflight") -> charged now; requests whose client is dead -> removed,
@@ -408,7 +420,9 @@ def main(camp_dir):
         log(cd, "enh session %d start, %.0fs of budget left" % (n, budget - st["used"]))
         # session_cap_s: a session is ended after that long and the next one starts with an empty context and NOTES.md
         # (11-10: one 4-hour session per arm stayed on its first idea's parameters for 3.5 hours)
-        r = run_session(cd, "enh", enh_prompt(cd, C, n), min(budget - st["used"], float(C.get("session_cap_s", 1e12))),
+        remaining = budget - st["used"]
+        session_cap = min(remaining, float(C.get("session_cap_s", 1e12)))
+        r = run_session(cd, "enh", enh_prompt(cd, C, n, session_cap, remaining), session_cap,
                         "enh_%03d" % n, model, tick=tick)
         charged = r["elapsed"]
         st["inflight"] = 0.0
@@ -417,7 +431,7 @@ def main(camp_dir):
             save()
             log(cd, "enh session %d interrupted by %s after %.0fs, used %.0fs" % (n, r["interrupt"], r["elapsed"], st["used"]))
             continue
-        if r["quota"] or r["auth"] or (r["elapsed"] < 120 and r["rc"] != 0):
+        if r["quota"] or r["auth"] or (not r["timed"] and r["elapsed"] < 120 and r["rc"] != 0):
             charged = 0.0 if r["elapsed"] < 600 else r["elapsed"]
             fails += 1
             log(cd, "enh session %d ended abnormally after %.0fs (rc=%s quota=%s auth=%s): %s" % (
@@ -427,7 +441,10 @@ def main(camp_dir):
             if fails >= 40:
                 log(cd, "GIVING UP: 40 abnormal sessions")
                 break
-            time.sleep(300)
+            for _ in range(60):
+                if any((cd / name).exists() for name in ("STOP", "PAUSE", "RESTART")):
+                    break
+                time.sleep(5)
             continue
         fails = 0
         st["used"] += charged

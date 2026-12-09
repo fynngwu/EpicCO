@@ -8,7 +8,10 @@ Protocol (plain files under <root>):
 Ids sort as priority then submission time, so the queue is FIFO within a priority.
 One job per PHYSICAL core (the first hardware thread of every core in this job's cpuset; the sibling stays idle),
 so a time-limited solver run always owns a whole core.
-A queue entry with "gpu": true also takes the host-local CUDA lock and requires SE_POOL_CUDA_DEVICE.
+A queue entry with "gpu": true needs one of this worker's CUDA slots and one CPU core.
+SE_POOL_CUDA_SLOTS defaults to one. A worker holds the host-local CUDA lock from
+its first running GPU job until its last one exits, so separate workers cannot
+combine their GPU slots. Set SE_POOL_CUDA_MPS=1 with a private MPS pipe directory.
 """
 import fcntl
 import json
@@ -65,11 +68,20 @@ def main(root):
     term = []
     signal.signal(signal.SIGTERM, lambda *a: term.append(1))
     slots = phys_slots()
+    gpu_slots = int(os.environ.get("SE_POOL_CUDA_SLOTS", "1"))
+    gpu_mps = os.environ.get("SE_POOL_CUDA_MPS") == "1"
+    mps_pipe = os.environ.get("CUDA_MPS_PIPE_DIRECTORY") if gpu_mps else None
+    if gpu_device and not 1 <= gpu_slots <= len(slots):
+        sys.exit("SE_POOL_CUDA_SLOTS must be between one and the number of Pool CPU cores")
+    if gpu_mps and (not gpu_device or not mps_pipe or not (Path(mps_pipe) / "control").exists()):
+        sys.exit("SE_POOL_CUDA_MPS=1 requires a selected GPU and a running private MPS daemon")
+    gpu_policy = {"gpu": gpu_device or None, "gpu_slots": gpu_slots if gpu_device else 0, "gpu_mps": gpu_mps}
+    gpu_lease = None
     free = list(slots)
     live = {}
     tags = {}
     info = {"pid": os.getpid(), "host": os.uname().nodename, "slots": slots, "job": os.environ.get("SLURM_JOB_ID"),
-            "started": time.time(), "gpu": gpu_device or None}
+            "started": time.time(), **gpu_policy}
     (root / ("pool.info.w" + wid if wid else "pool.info")).write_text(json.dumps(info))
     last_hb = 0.0
     while True:
@@ -113,10 +125,12 @@ def main(root):
                     (r / (jid + ".json")).unlink()
                 except OSError:
                     pass
-                if gpu_fd is not None:
-                    os.close(gpu_fd)
                 free.append(cpu)
                 del live[jid]
+        gpu_live = sum(job[-1] is not None for job in live.values())
+        if gpu_lease is not None and not gpu_live:
+            os.close(gpu_lease)
+            gpu_lease = None
         if free:
             try:
                 names = sorted(n for n in os.listdir(q) if n.endswith(".json"))
@@ -134,7 +148,7 @@ def main(root):
                 if nm not in names:
                     del tags[nm]
             names = [nm for nm in names if nm in tags]
-            gpu_ready = bool(gpu_device)
+            gpu_free = gpu_slots - gpu_live if gpu_device else 0
             while free and names:
                 run = {}
                 for _, lj, _, _, _, _, _ in live.values():
@@ -158,23 +172,29 @@ def main(root):
                     continue
                 gpu_fd = None
                 if job.get("gpu"):
-                    if not gpu_ready:
+                    if not gpu_free:
                         continue
-                    gpu_fd = try_cuda_lock()
-                    gpu_ready = False
-                    if gpu_fd is None:
-                        continue
+                    if gpu_lease is None:
+                        gpu_lease = try_cuda_lock()
+                        if gpu_lease is None:
+                            gpu_free = 0
+                            continue
+                    gpu_fd = gpu_lease
                 try:
                     os.replace(q / nm, r / nm)
                 except OSError:
-                    if gpu_fd is not None:
-                        os.close(gpu_fd)
                     continue
                 cpu = free.pop(0)
                 env = dict(os.environ)
                 env.update(job.get("env") or {})
                 env["OMP_NUM_THREADS"] = "1"
-                env["CUDA_VISIBLE_DEVICES"] = gpu_device if gpu_fd is not None else ""
+                env.pop("CUDA_MPS_PIPE_DIRECTORY", None)
+                if gpu_fd is not None and gpu_mps:
+                    # The private server already selected the physical GPU and remapped its ordinals.
+                    env.pop("CUDA_VISIBLE_DEVICES", None)
+                    env["CUDA_MPS_PIPE_DIRECTORY"] = mps_pipe
+                else:
+                    env["CUDA_VISIBLE_DEVICES"] = gpu_device if gpu_fd is not None else ""
                 fo = fe = None
                 try:
                     fo = open(job["stdout"], "wb")
@@ -186,12 +206,12 @@ def main(root):
                                             pass_fds=() if gpu_fd is None else (gpu_fd,),
                                             preexec_fn=(lambda c=cpu: os.sched_setaffinity(0, {c})))
                     live[jid] = (proc, job, time.time(), cpu, fo, fe or fo, gpu_fd)
+                    if gpu_fd is not None:
+                        gpu_free -= 1
                 except Exception as ex:   # bad command: report instead of dying
                     for fh in (fo, fe):
                         if fh is not None:
                             fh.close()
-                    if gpu_fd is not None:
-                        os.close(gpu_fd)
                     tmp = d / (jid + ".tmp")
                     tmp.write_text(json.dumps({"id": jid, "rc": -1, "elapsed": 0.0, "timed_out": False, "cpu": cpu,
                                                "start": time.time(), "error": repr(ex),
@@ -208,7 +228,8 @@ def main(root):
             try:
                 hbt = hbf.with_name(hbf.name + ".tmp")
                 hbt.write_text(json.dumps({"t": now, "live": len(live), "free": len(free),
-                                           "queued": len(os.listdir(q)), "gpu": gpu_device or None}))
+                                           "queued": len(os.listdir(q)), "gpu_live": sum(j[-1] is not None for j in live.values()),
+                                           **gpu_policy}))
                 os.replace(hbt, hbf)
             except OSError:
                 pass

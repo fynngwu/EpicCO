@@ -129,7 +129,7 @@ def main():
     CH = int(spec.get("chunk", 256))
     for c in range(0, len(jobs), CH):
         res = poolclient.run_jobs(spec.get("pool", SE + "/pool"), jobs[c:c + CH], prio=int(spec.get("prio", 6)),
-                                  tag=spec.get("tag", "final"))
+                                  tag=spec.get("tag", "final"), gpu_policy=(1, False) if tsp_wall else None)
         with open(resf, "a") as fo:
             for (aname, sname, f, n, seed, T, sol, log, opts, a), r in zip(meta[c:c + CH], res):
                 gpu = r.get("gpu")

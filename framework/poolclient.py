@@ -6,21 +6,24 @@ import time
 from pathlib import Path
 
 
-def run_jobs(pool_root, jobs, prio=5, poll=0.3, on_wait=None, tag=None):
+def run_jobs(pool_root, jobs, prio=5, poll=0.3, on_wait=None, tag=None, gpu_policy=None):
     root = Path(pool_root)
     jobs = list(jobs)
     if any(job.get("gpu") for job in jobs):
+        gpu_workers = []
         for path in root.glob("pool.hb*"):
             if path.name.endswith(".tmp"):
                 continue
             try:
                 info = json.loads(path.read_text())
                 if isinstance(info, dict) and info.get("gpu") and time.time() - info["t"] < 60:
-                    break
+                    gpu_workers.append((info.get("gpu_slots", 1), info.get("gpu_mps", False)))
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-        else:
+        if not gpu_workers:
             raise RuntimeError("CUDA jobs require a live pool worker with SE_POOL_CUDA_DEVICE set")
+        if gpu_policy is not None and any(policy != gpu_policy for policy in gpu_workers):
+            raise RuntimeError(f"CUDA pool policy mismatch: expected (slots, MPS) {gpu_policy}, found {gpu_workers}")
     q, d = root / "queue", root / "done"
     ids = []
     for i, job in enumerate(jobs):

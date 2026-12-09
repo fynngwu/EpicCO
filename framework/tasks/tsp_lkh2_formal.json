@@ -15,6 +15,8 @@
     3
   ],
   "model": "deepseek-v4.1-flash",
+  "budget_h": 12,
+  "session_cap_s": 10800,
   "prompt_template": "enhance_tsp_hetero.md",
   "prompt": {
     "protocol_text": "Use the development suite for feedback. The formal end-to-end wall budget is T(n)=0.4n seconds, including solver and GPU startup, transfers and computation. Builds and queue wait are outside that budget.",

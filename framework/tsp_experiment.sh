@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Local operator commands for a formal TSP development campaign.
+set -euo pipefail
+
+usage() { echo "usage: $0 {start|stop|status|logs} <campaign>" >&2; exit 2; }
+[[ $# == 2 && $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || usage
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+action=$1
+name=$2
+data="$repo/common/tsp-baseline"
+export SE_ROOT="$data/experiments/$name"
+export SE_POOL="$SE_ROOT/pool"
+camp="$SE_ROOT/camp/$name"
+cd "$repo"
+
+case "$action" in
+start)
+    umask 077
+    mkdir -p "$SE_POOL" "$SE_ROOT/common"
+    exec 9>"$SE_ROOT/launch.lock"
+    flock -n 9 || { echo "Campaign launcher already running" >&2; exit 1; }
+    [[ ! -f "$camp/DONE" ]] || { echo "Campaign already finished"; exit 0; }
+
+    export SE_POOL_CUDA_SLOTS="${SE_POOL_CUDA_SLOTS:-2}"
+    export SE_POOL_CUDA_MPS="${SE_POOL_CUDA_MPS:-1}"
+    [[ "$SE_POOL_CUDA_MPS" == 0 || "$SE_POOL_CUDA_MPS" == 1 ]] || usage
+    [[ "$SE_POOL_CUDA_SLOTS" =~ ^[1-9][0-9]*$ ]] || usage
+    eval "$(python3 cluster/cpus.py 2)"
+    (( SE_POOL_CUDA_SLOTS <= SE_NPOOL )) || { echo "More GPU slots than Pool CPU cores" >&2; exit 1; }
+    export SE_POOL_CUDA_DEVICE
+    SE_POOL_CUDA_DEVICE=$(nvidia-smi -i "${SE_POOL_CUDA_DEVICE:-0}" --query-gpu=uuid --format=csv,noheader)
+    export SE_TOOLCHAIN="${SE_TOOLCHAIN:-$repo/common/cuda}"
+    export SE_TOOLCHAIN_BIN="${SE_TOOLCHAIN_BIN:-$SE_TOOLCHAIN/bin}"
+    test -x "$SE_TOOLCHAIN_BIN/nvcc"
+    python3 -c 'import sys; sys.path.insert(0,"framework"); import drive; drive.opencode_go_token()'
+    for asset in proot tools; do
+        [[ -e "$SE_ROOT/common/$asset" ]] || ln -s "$repo/common/$asset" "$SE_ROOT/common/$asset"
+    done
+
+    if [[ ! -d "$camp" ]]; then
+        python3 framework/setup_camp.py "$name" framework/tasks/tsp_lkh2_formal.json --no-fresh \
+            "upstream=$data/LKH-2.0.12" "train_dir=$data/t06/development/instances" \
+            "bks=$data/t06/development/bks.json" "gpu_slots=$SE_POOL_CUDA_SLOTS" \
+            "gpu_mps=$([[ $SE_POOL_CUDA_MPS == 1 ]] && echo true || echo false)"
+    else
+        python3 - "$camp/camp.json" <<'PY'
+import json, os, sys
+from pathlib import Path
+camp = json.loads(Path(sys.argv[1]).read_text())
+expected = (int(os.environ["SE_POOL_CUDA_SLOTS"]), os.environ["SE_POOL_CUDA_MPS"] == "1")
+if (camp.get("gpu_slots", 1), camp.get("gpu_mps", False)) != expected:
+    sys.exit("Resume with the original GPU policy or use a new campaign name.")
+PY
+    fi
+
+    pool_pid=
+    calibration_pid=
+    mps=
+    cleanup() {
+        if [[ -n "$calibration_pid" ]]; then kill -- "-$calibration_pid" 2>/dev/null || true; fi
+        if [[ -n "$pool_pid" ]]; then kill "$pool_pid" 2>/dev/null || true; wait "$pool_pid" || true; fi
+        if [[ -n "$mps" ]]; then printf 'quit\n' | nvidia-cuda-mps-control || true; fi
+    }
+    trap cleanup EXIT
+    trap 'touch "$camp/STOP"' INT TERM
+    rm -f "$SE_POOL/STOP" "$camp/STOP"
+    if [[ "$SE_POOL_CUDA_MPS" == 1 ]]; then
+        mps=$(mktemp -d "/tmp/epicco-mps.XXXXXX")
+        export CUDA_MPS_PIPE_DIRECTORY="$mps"
+        export CUDA_MPS_LOG_DIRECTORY="$SE_ROOT/mps-log"
+        mkdir -p "$CUDA_MPS_LOG_DIRECTORY"
+        CUDA_VISIBLE_DEVICES="$SE_POOL_CUDA_DEVICE" nvidia-cuda-mps-control -d 9>&-
+        for attempt in {1..30}; do
+            [[ -S "$mps/control" ]] && break
+            sleep 0.2
+        done
+        test -S "$mps/control"
+    fi
+    # A stale heartbeat from an earlier launch must not satisfy the readiness check.
+    rm -f "$SE_POOL/pool.hb"
+    python3 framework/pool.py "$SE_POOL" >>"$SE_ROOT/pool.log" 2>&1 9>&- &
+    pool_pid=$!
+    for attempt in {1..30}; do
+        kill -0 "$pool_pid"
+        [[ -s "$SE_POOL/pool.hb" ]] && break
+        sleep 0.2
+    done
+    test -s "$SE_POOL/pool.hb"
+    printf 'Agent CPUs %s, Pool cores %s, GPU slots %s, MPS %s\n' \
+        "$SE_SESSION_CPUS" "$SE_NPOOL" "$SE_POOL_CUDA_SLOTS" "$SE_POOL_CUDA_MPS"
+    if ! grep -q '^mean over seeds' "$camp/logs/calib.out" 2>/dev/null; then
+        setsid taskset -c "$SE_SESSION_CPUS" python3 -u framework/judge.py "$camp" calib \
+            >"$camp/logs/calib.out" 2>&1 9>&- &
+        calibration_pid=$!
+        while kill -0 "$calibration_pid" 2>/dev/null; do
+            [[ ! -f "$camp/STOP" ]] || exit 0
+            sleep 1
+        done
+        wait "$calibration_pid"
+        calibration_pid=
+    fi
+    [[ ! -f "$camp/STOP" ]] || exit 0
+    taskset -c "$SE_SESSION_CPUS" python3 -u framework/drive.py "$camp" >>"$camp/logs/drive.out" 2>&1 9>&-
+    ;;
+stop)
+    [[ -d "$camp" ]] || { echo "No such campaign" >&2; exit 1; }
+    touch "$camp/STOP"
+    ;;
+status)
+    [[ -f "$camp/camp.json" ]] || { echo "No such campaign" >&2; exit 1; }
+    python3 framework/judge.py "$camp" status
+    for file in "$camp/priv/drive.json" "$SE_POOL/pool.info" "$SE_POOL/pool.hb"; do
+        if [[ -f "$file" ]]; then printf '\n%s\n' "$file"; cat "$file"; printf '\n'; fi
+    done
+    if [[ -f "$camp/priv/ledger.jsonl" ]]; then
+        python3 - "$camp/priv/ledger.jsonl" <<'PY_STATUS'
+import json, sys
+from pathlib import Path
+
+for line in reversed(Path(sys.argv[1]).read_text().splitlines()):
+    try:
+        row = json.loads(line)
+    except ValueError:
+        continue
+    if row.get("type") == "eval" and row.get("wall", 0) > 0:
+        print("Latest eval_%03d: %d solver runs in %.1fs after build (%.1f runs/min)" %
+              (row["id"], row["runs"], row["wall"], 60 * row["runs"] / row["wall"]))
+        break
+PY_STATUS
+    fi
+    nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv
+    ;;
+logs)
+    [[ -d "$camp/logs" ]] || { echo "No such campaign" >&2; exit 1; }
+    tail -n 15 -F "$camp/logs/drive.log" "$camp/logs/judge.log" "$camp/priv/ledger.jsonl"
+    ;;
+*) usage ;;
+esac

@@ -106,6 +106,7 @@ class Judge:
         self.W = self.cd / "enh" / "work"
         self.G = self.cd / "gen" / "work"
         self.pool = self.C["pool"]
+        self.gpu_policy = (int(self.C.get("gpu_slots", 1)), bool(self.C.get("gpu_mps", False)))
         for sub in ("builds", "cache", "evals", "versions", "fresh", "gen"):
             (self.priv / sub).mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
@@ -175,6 +176,9 @@ class Judge:
         if self.P.NAME == "tsp":
             scale = float(self.C.get("time_scale", 1.0))
             h = f"{h}.{tsp_protocol.PROTOCOL}.{scale:.17g}"
+            slots, mps = self.gpu_policy
+            if self.gpu_policy != (1, False):
+                h += f".gpu{slots}.mps{int(mps)}"
         return self.priv / "cache" / (h + ".json")
 
     def cache(self, h):
@@ -257,7 +261,9 @@ class Judge:
             if self.P.NAME == "tsp":
                 jobs[-1].update(tsp_protocol.job_options(jobs[-1]["cmd"], sol, T))
             meta.append((h, it, sol, log))
-        res = poolclient.run_jobs(self.pool, jobs, prio=prio, tag=self.C.get("name")) if jobs else []
+        policy = self.gpu_policy if self.P.NAME == "tsp" else None
+        res = (poolclient.run_jobs(self.pool, jobs, prio=prio, tag=self.C.get("name"), gpu_policy=policy)
+               if jobs else [])
         out, by_h = {}, {}
         for (h, it, sol, log), r in zip(meta, res):
             key, name, path, T, seed, opts, grp = it
@@ -451,10 +457,6 @@ class Judge:
             if r and os.path.exists(r["log"]):
                 self.copy_log(r["log"], rd / "logs" / ("%s_s%d.log" % (name, seed)))
         (rd / "per_instance.tsv").write_text("\n".join(rows) + "\n")
-        with self.lock:
-            self.st["last_eval"] = {"id": eid, "suite": suite, "hash": h, "m": mc, "mk": mk, "committed_hash": ch,
-                                    "seeds": seeds, "paired": ps}
-        self.save()
         # what the fresh instances change: the verdict of the full gate next to the verdict a benchmark-only protocol
         # would have given for the same tree (the tree itself is kept in priv/builds/<hash>/src for later re-testing)
         m0 = self.orig_metrics(its)
@@ -463,6 +465,10 @@ class Judge:
         else:
             g_full = self.gate(mc, mk, h, ch, m0, ps=ps)
             g_train = self.gate(mc, mk, h, ch, None, use_fresh=False, ps=ps)
+        with self.lock:
+            self.st["last_eval"] = {"id": eid, "suite": suite, "hash": h, "m": mc, "mk": mk, "committed_hash": ch,
+                                    "seeds": seeds, "paired": ps, "note": note, "gate": g_full[0], "gate_why": g_full[1]}
+        self.save()
         self.ledger({"type": "eval", "id": eid, "suite": suite, "hash": h, "committed": self.st["version"], "m": mc,
                      "mk": mk, "m0": m0, "note": note, "runs": nruns, "wall": time.time() - t0, "seeds": seeds, "paired": ps,
                      "gate": g_full[0], "gate_why": g_full[1], "gate_benchmark_only": g_train[0]})
@@ -647,6 +653,7 @@ class Judge:
             self.st["hash"] = h
             self.st["best_hits"] = max(self.st.get("best_hits", 0), mk["hits"], mc["hits"])
             self.st["last_commit_attempt"] = "accepted at %s as v%d" % (time.strftime("%H:%M"), v)
+            self.st["last_commit"] = {"version": v, "eval": le["id"], "note": note}
         self.save()
         self.ledger({"type": "commit", "version": v, "hash": h, "m": mc, "mk": mk, "note": note, "paired": ps,
                      "seeds": le.get("seeds")})
@@ -1260,6 +1267,22 @@ class Judge:
         if le:
             L.append("last eval: eval_%03d suite=%s tree=%s train gap %s%% hits %d fresh gap %s%%" % (
                 le["id"], le["suite"], le["hash"], fmt(le["m"]["train_gap"]), le["m"]["hits"], fmt(le["m"]["fresh_gap"])))
+        if self.C.get("selection") == tsp_protocol.PROTOCOL:
+            commit = self.st.get("last_commit")
+            if commit and commit["version"] == self.st["version"]:
+                L.append("accepted from eval_%03d: %s" % (commit["eval"], commit["note"]))
+            if le:
+                L.append("last eval hypothesis: %s" % le.get("note", "not recorded"))
+                if "gate" in le:
+                    L.append("last eval verdict: %s" % ("PASS" if le["gate"] else le["gate_why"]))
+                L.append("last eval report: runs/eval_%03d/summary.md" % le["id"])
+            for path in sorted((self.W / "box" / "req").glob("*.json")):
+                try:
+                    req = json.loads(path.read_text())
+                except (OSError, ValueError):
+                    continue
+                if req.get("cmd") == "eval":
+                    L.append("pending evaluation %s: %s" % (path.stem, " ".join(req.get("args", []))))
         return 0, "\n".join(L)
 
     def do_run(self, names, seed, long=False):
@@ -1740,6 +1763,9 @@ class Judge:
                 except Exception:
                     continue
                 t0 = time.time()
+                if self.C.get("selection") == tsp_protocol.PROTOCOL and req.get("cmd") == "eval":
+                    with open(self.cd / "logs" / "judge.log", "a") as lf:
+                        lf.write("%s %s start %s %s\n" % (time.strftime("%F %T"), who, f.stem, json.dumps(req)[:200]))
                 try:
                     rc, txt = self.handle(who, req)
                     if who == "enh":
@@ -2124,6 +2150,10 @@ if __name__ == "__main__":
     mode = sys.argv[2] if len(sys.argv) > 2 else "serve"
     if mode == "serve":
         J.serve()
+    elif mode == "status":
+        rc, status = J.do_status()
+        print(status)
+        sys.exit(rc)
     elif mode == "calib":
         sys.exit(J.calib())
     elif mode == "seal":
