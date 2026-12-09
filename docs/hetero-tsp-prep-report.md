@@ -304,9 +304,9 @@ GPU 岛还要共享唯一设备：若 G4 与 S5 同时持续评测，两者合�
 
 ## 10. 提交与报告链接
 
-<!-- COMMIT_LINK: fill after push -->
-
-- 分支：`hetero-tsp-prep`（独立于官方 main；不修改官方仓库）
+- commit：https://github.com/fynngwu/EpicCO/commit/6508e37cb54e4fd711af79c5ff733d04810cf22d
+- 分支：https://github.com/fynngwu/EpicCO/tree/hetero-tsp-prep
+- 分支名：`hetero-tsp-prep`（独立于官方 main；未修改官方仓库）
 - fork：`fynngwu/EpicCO`
 - 本报告：`docs/hetero-tsp-prep-report.md`
 - 协议：`docs/hetero-tsp-protocol.md`
