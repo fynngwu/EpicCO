@@ -82,9 +82,9 @@ For a short check, start a local worker with `python3 framework/pool.py <pool-di
 spec's `pool` at that directory and run `python3 framework/final_eval.py <spec.json>`.
 Use [eil51](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/eil51.tsp.gz) and
 [berlin52](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/berlin52.tsp.gz) with
-seed `1` and `time_scale` of `1.0`. The plugin writes a parameter file with `RUNS = 1`,
-`TIME_LIMIT = 1` second of solver user CPU time and `TRACE_LEVEL = 1`. TSPLIB lists
-optima of `426` and `7542` respectively. The evaluator records verified cost, worker elapsed
+seed `1` and `time_scale` of `0.05` for a diagnostic budget of about one second. The plugin
+writes a parameter file with `RUNS = 1`, the scaled limit and `TRACE_LEVEL = 1`. TSPLIB lists
+optima of `426` and `7542` respectively. The evaluator records verified cost, elapsed wall
 time, and process CPU time in `results.jsonl`.
 See the [TSPLIB optimum list](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/TSP-BEST.html).
 
@@ -121,6 +121,43 @@ The task uses DSF and the [heterogeneous development prompt](framework/prompts/e
 The agent compiles in its workspace and submits official runs through `ctl.py`. The existing
 Judge controls evaluation and version acceptance, and `NOTES.md` carries findings across sessions.
 Use a separate campaign and evaluation protocol for performance measurements.
+
+## Formal TSP protocol
+
+Run `python3 framework/prepare_tsp_experiment.py` with `SE_ROOT` set and `SE_POOL`
+pointing to the intended local Pool. It downloads SHA-256-pinned TSPLIB files and prepares
+10 development and 10 held-out instances, with two of each in bands 100–149, 150–249,
+250–399, 400–599, and 600–1000. Initialize development with
+`python3 framework/setup_camp.py tsp-dev framework/tasks/tsp_lkh2_formal.json --no-fresh`.
+Keep `common/tsp-baseline/t06/test/final-spec.json` and its outputs operator-only. Use that
+spec with `final_eval.py` after selecting the solver. The development campaign sees only the
+development split and uses different seeds.
+
+Judge and `final_eval` both supervise the solver from immediately before launch with
+a monotonic deadline of `T(n) = 0.4 * n` wall seconds. Solver and CUDA startup, transfers,
+and computation count. Compilation and time awaiting a CPU/GPU slot are outside the clock.
+The deadline stops the solver even if its native CPU-time budget remains. The supervisor samples
+complete tour files roughly every 50 ms and timestamps the observed bytes. The evaluator
+rechecks legality and cost. It uses the best verified tour observed by the deadline, including
+on a budget stop, and ignores solver-reported timestamps and filesystem mtime as timing evidence.
+Publish improving tours promptly to `OUTPUT_TOUR_FILE`. The recorded time is when the evaluator
+saw the tour, subject to sampling and OS scheduling resolution. A crash or missing valid tour
+fails the run. Use fresh output directories for changes to the timing protocol or budget.
+Diagnostic runs can use `time_scale`. Formal runs use its default of one.
+
+The formal gate remeasures candidate and committed solver together on matching development
+instances and seeds. It needs at least eight instances with three paired seeds each. Each
+instance contributes one vote. The quality route requires a favorable overall mean and
+negative median paired cost changes on enough instances. The speed route uses the committed
+solver's final cost as the shared target for each pair, requires no paired final cost
+regression, and counts a speed win on an instance only when a majority of seeds reaches
+that target at least 100 ms and 5% sooner. Both routes use a one-sided exact sign test with
+a per-route threshold of 0.025. Judge exports per-pair goal times and final evaluation
+records verified curves and time to the published reference when configured.
+
+The local Pool uses one logical CPU per available physical core. Reserve the Agent's
+CPU cores and their SMT siblings using Pool affinity or `SE_POOL_EXCLUDE`. Set
+`SE_POOL_CUDA_DEVICE` for the existing exclusive GPU scheduling.
 
 ## Citation
 

@@ -13,10 +13,9 @@ when deciding what should stay on the CPU. Change one hypothesis at a time and e
 structure you expect to generalize. Keep LKH-2 as the search engine.
 
 Every run must produce a closed tour visiting each node exactly once. The Judge independently
-recomputes its length using TSPLIB edge rounding. This smoke campaign has {n_train}
-public instances in `instances/train/`. `targets.json` contains their reference costs.
-Use this suite to establish that a candidate works. Treat elapsed time here as diagnostic
-and leave performance conclusions for the formal evaluation protocol.
+recomputes its length using TSPLIB edge rounding. This campaign has {n_train}
+development instances in `instances/train/`. `targets.json` contains their reference costs.
+{protocol_text}
 
 ## Develop and evaluate
 
@@ -26,16 +25,17 @@ and leave performance conclusions for the formal evaluation protocol.
   for calls from LKH C files into C++/CUDA code. A local `nvcc -dc -arch=sm_89` check
   can catch compilation errors before an evaluation.
 - Maintain the native LKH interface `solver <parameter-file>` and the TSPLIB tour named
-  by its `TOUR_FILE` setting. Respect the supplied seed and time limit. Keep official
+  by its `TOUR_FILE` setting. Publish complete improving tours to `OUTPUT_TOUR_FILE`
+  as the search runs. The evaluator scores verified tours it observes before the wall
+  deadline and clocks progress independently of the solver's log. Respect the seed. Keep official
   execution and CUDA kernel launches in the Judge/Pool so they use its resource allocation.
 - `python3 tools/ctl.py run <instance> [<instance> ...] [--seed k]` builds the working
   tree and returns verified costs. Inspect solver logs in `runs/single/`.
 - `python3 tools/ctl.py eval full "<note>"` compares the current tree with the committed
   version on the training suite. Read the summary, per-instance table and logs in
-  `runs/eval_<n>/`. On this suite, use `run` for preliminary checks.
+  `runs/eval_<n>/`. Use `run` for preliminary checks.
 - `python3 tools/ctl.py commit "<note>"` keeps a tree only after a full evaluation of the
-  exact tree passes the existing Judge gate. A working kernel or a shorter elapsed time
-  on this smoke suite does not satisfy the gate. Use `python3 tools/ctl.py revert` to
+  exact tree passes the Judge gate. {selection_text} Use `python3 tools/ctl.py revert` to
   restore the committed tree when abandoning a direction.
 
 ## Working limits and memory

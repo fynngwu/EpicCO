@@ -27,6 +27,7 @@ FW = Path(__file__).resolve().parent
 sys.path.insert(0, str(FW))
 import jail          # noqa: E402
 import poolclient    # noqa: E402
+import tsp_protocol  # noqa: E402
 
 SKIP_DIRS = {"build", "bin", "obj", "target", "__pycache__", ".git"}
 
@@ -170,17 +171,24 @@ class Judge:
         with self.lock, open(self.priv / "ledger.jsonl", "a") as f:
             f.write(json.dumps(rec) + "\n")
 
+    def cache_path(self, h):
+        if self.P.NAME == "tsp":
+            scale = float(self.C.get("time_scale", 1.0))
+            h = f"{h}.{tsp_protocol.PROTOCOL}.{scale:.17g}"
+        return self.priv / "cache" / (h + ".json")
+
     def cache(self, h):
-        p = self.priv / "cache" / (h + ".json")
+        p = self.cache_path(h)
         return json.loads(p.read_text()) if p.exists() else {}
 
     def cache_put(self, h, recs):
         with self.lock:
             c = self.cache(h)
             c.update({r["key"]: r for r in recs})
-            tmp = self.priv / "cache" / (h + ".json.tmp")
+            p = self.cache_path(h)
+            tmp = p.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(c))
-            os.replace(tmp, self.priv / "cache" / (h + ".json"))
+            os.replace(tmp, p)
 
     # ── build / run ──────────────────────────────────────────────────────────
     def build(self, tree):
@@ -244,24 +252,34 @@ class Judge:
             jobs.append({"cmd": self.P.run_cmd(bindir, path, str(sol), T, seed, opts), "cwd": str(od),
                          "timeout": T + 120 + self.io_slack(path), "stdout": str(log),
                          "gpu": (Path(bindir) / ".cuda").is_file()})
+            if self.P.NAME == "tsp":
+                jobs[-1].update(tsp_protocol.job_options(jobs[-1]["cmd"], sol, T))
             meta.append((h, it, sol, log))
         res = poolclient.run_jobs(self.pool, jobs, prio=prio, tag=self.C.get("name")) if jobs else []
         out, by_h = {}, {}
         for (h, it, sol, log), r in zip(meta, res):
             key, name, path, T, seed, opts, grp = it
-            v = self.P.verify(path, str(sol), opts)
-            slack = 5.0 + 0.03 * T + self.io_slack(path)
-            ok = bool(v["ok"]) and not r["timed_out"] and r["elapsed"] <= T + slack
-            msg = v.get("msg", "")
-            if v["ok"] and not ok:
-                msg = "time limit exceeded (%.1fs > %.1fs)" % (r["elapsed"], T)
-            if r.get("gpu") and r["rc"] != 0 and not r["timed_out"]:
-                ok, msg = False, r.get("error") or ("CUDA solver exited with rc=%s" % r["rc"])
+            if self.P.NAME == "tsp":
+                v = tsp_protocol.verified_result(self.P, path, sol, opts, T, r)
+                r.update(v)
+                ok, msg = v["ok"], v["msg"]
+            else:
+                v = self.P.verify(path, str(sol), opts)
+                slack = 5.0 + 0.03 * T + self.io_slack(path)
+                ok = bool(v["ok"]) and not r["timed_out"] and r["elapsed"] <= T + slack
+                msg = v.get("msg", "")
+                if v["ok"] and not ok:
+                    msg = "time limit exceeded (%.1fs > %.1fs)" % (r["elapsed"], T)
+                if r.get("gpu") and r["rc"] != 0 and not r["timed_out"]:
+                    ok, msg = False, r.get("error") or ("CUDA solver exited with rc=%s" % r["rc"])
             cpu = r.get("cpu_s")
             if ok and cpu is not None and cpu > 1.03 * r["elapsed"] + 2.0:      # one instance, one core
                 ok, msg = False, "used more than one core (CPU time %.1fs in %.1fs of wall clock)" % (cpu, r["elapsed"])
             rec = {"key": key, "name": name, "grp": grp, "seed": seed, "T": T, "elapsed": round(r["elapsed"], 2), "cpu_s": cpu,
                    "rc": r["rc"], "ok": ok, "cost": v["cost"] if ok else None, "msg": msg, "log": str(log), "sol": str(sol)}
+            if self.P.NAME == "tsp":
+                rec.update(protocol=v["protocol"], elapsed=v["elapsed"], deadline_hit=v["deadline_hit"],
+                           observed_exit_s=v.get("observed_exit_s"), trace=v["trace"])
             if r.get("gpu"):
                 rec["gpu"] = r["gpu"]
             out[(h, key)] = rec
@@ -348,6 +366,11 @@ class Judge:
         return {"n": n, "seeds": sorted(seeds), "mean": m, "se": se, "t": (m / se) if se > 0 else 0.0,
                 "wins": sum(x < -1e-12 for x in d), "losses": sum(x > 1e-12 for x in d)}
 
+    def compare_candidates(self, its, cc, kc):
+        if self.C.get("selection") == tsp_protocol.PROTOCOL:
+            return tsp_protocol.compare(its, cc, kc)
+        return self.paired_comparison(its, cc, kc)
+
     def missing_runs(self, its, trees):
         """trees: [(hash, bindir)]; the runs of `its` not yet in a tree's cache (every tree once), longest first."""
         plan, seen = [], set()
@@ -370,6 +393,8 @@ class Judge:
         if err:
             return 1, "BUILD FAILED\n" + err
         ch, cbin, cerr = self.committed_build()
+        if cerr:
+            return 1, "COMMITTED BUILD FAILED\n" + cerr
         trees = [(h, bindir), (ch, cbin)]
         rt = self.C.get("retest") if suite == "full" else None
         if rt:
@@ -382,14 +407,21 @@ class Judge:
         nruns = 0
         while True:
             its = self.items(suite, seeds)
-            plan = self.missing_runs(its, trees)
+            if self.C.get("selection") == tsp_protocol.PROTOCOL and suite == "full" and h != ch:
+                # Re-measure both versions in this batch, alternating their submission order.
+                plan = []
+                for i, item in enumerate(sorted(its, key=lambda item: -item[3])):
+                    pair = trees[:2] if i % 2 == 0 else trees[:2][::-1]
+                    plan.extend((hh, bb, item) for hh, bb in pair)
+            else:
+                plan = self.missing_runs(its, trees)
             nruns += len(plan)
             self.run_items(plan, "eval_%03d" % eid)
             cc, kc = self.cache(h), self.cache(ch)
-            ps = self.paired_comparison(its, cc, kc) if ch != h else None
+            ps = self.compare_candidates(its, cc, kc) if ch != h else None
             # adaptive re-test: a tree that is neither clearly better nor clearly not better than the committed version
             # after the seeds measured so far gets one more seed (both trees, same instances), up to max_seeds
-            if not rt or ps is None or len(seeds) >= int(rt.get("max_seeds", 3)):
+            if not rt or not ps or "t" not in ps or len(seeds) >= int(rt.get("max_seeds", 3)):
                 break
             if any(not r["ok"] for r in (cc.get(it[0]) for it in its) if r):
                 break
@@ -402,12 +434,18 @@ class Judge:
         (rd / "logs").mkdir(parents=True, exist_ok=True)
         (rd / "summary.md").write_text(txt)
         rows = ["instance\tgroup\tseed\ttime_limit\telapsed\tcost\treference\tgap_pct\tcommitted_cost\tstatus"]
+        if self.P.NAME == "tsp":
+            rows[0] += "\ttarget_cost\ttime_to_target_s\tcommitted_time_to_target_s"
         for key, name, path, T, seed, opts, grp in its:
             r, k = cc.get(key), kc.get(key)
             ref = self.ref(grp, name)
             g = ("%.4f" % (100.0 * (r["cost"] - ref) / ref)) if (r and r["ok"] and ref) else ""
             rows.append("\t".join(str(x) for x in (name, grp, seed, "%.1f" % T, r["elapsed"] if r else "", r["cost"] if r else "",
                                                    ref, g, k["cost"] if k else "", ("ok" if r["ok"] else r["msg"]) if r else "missing")))
+            if self.P.NAME == "tsp":
+                target = k["cost"] if k and k["ok"] else None
+                times = [tsp_protocol.time_to_target(row, target) for row in (r, k)]
+                rows[-1] += "\t" + "\t".join("" if value is None else str(value) for value in (target, *times))
             if r and os.path.exists(r["log"]):
                 self.copy_log(r["log"], rd / "logs" / ("%s_s%d.log" % (name, seed)))
         (rd / "per_instance.tsv").write_text("\n".join(rows) + "\n")
@@ -469,7 +507,9 @@ class Judge:
                   "(%s%% vs %s%%). An accepted change did not carry over to unseen instances; the next commit must repair this "
                   "(be no worse than the original on the fresh instances) and may keep the training result unchanged." % (
                       fmt(mk["fresh_gap"]), fmt(m0["fresh_gap"]))]
-        if ps:
+        if ps and ps.get("kind") == tsp_protocol.PROTOCOL:
+            L += ["", ps["detail"]]
+        elif ps:
             L += ["", "Paired comparison with the committed version (same instances, same seeds %s; %d instances): mean cost "
                   "difference %+.4f%% (negative = this tree is better), standard error %.4f, t = %+.2f; better on %d instances, "
                   "worse on %d." % (ps["seeds"], ps["n"], ps["mean"], ps["se"], ps["t"], ps["wins"], ps["losses"])]
@@ -525,6 +565,12 @@ class Judge:
                 return False, ("this tree repairs the fresh instances but its training-set mean gap is worse than the "
                                "committed version's by more than the noise (%.4f pp)" % et)
             return True, ""
+        if self.C.get("selection") == tsp_protocol.PROTOCOL:
+            if not ps:
+                return False, "no paired wall-clock comparison"
+            if ps["quality"] or ps["speed"]:
+                return True, ""
+            return False, ps["detail"]
         rt = self.C.get("retest")
         if rt:
             ta = float(rt.get("t_accept", 2.33))
@@ -576,7 +622,7 @@ class Judge:
             self.run_items(plan, "commit_%03d" % le["id"], prio=4)
         cc, kc = self.cache(h), self.cache(ch)
         mc, mk = self.metrics(its, cc), self.metrics(its, kc)
-        ps = self.paired_comparison(its, cc, kc)
+        ps = self.compare_candidates(its, cc, kc)
         ok, why = self.gate(mc, mk, h, ch, self.orig_metrics(its), ps=ps)
         if not ok:
             return self.refuse(why + (" (measured on the current fresh instances: this tree %s%%, committed %s%%)" % (

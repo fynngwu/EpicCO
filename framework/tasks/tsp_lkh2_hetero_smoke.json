@@ -16,5 +16,9 @@
   "session_cap_s": 120,
   "model": "deepseek-v4.1-flash",
   "prompt_template": "enhance_tsp_hetero.md",
-  "prompt": {}
+  "prompt": {
+    "protocol_text": "This short smoke suite uses scaled wall budgets. Its elapsed times are diagnostic.",
+    "selection_text": "A working kernel or shorter smoke-run elapsed time alone does not satisfy the gate."
+  },
+  "time_scale": 0.05
 }

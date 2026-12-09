@@ -1,0 +1,24 @@
+{
+  "problem": "tsp",
+  "upstream": "/opt/epicco/common/tsp-baseline/LKH-2.0.12",
+  "src_subdirs": [
+    "SRC"
+  ],
+  "src_files": [
+    "README.txt"
+  ],
+  "train_dir": "/opt/epicco/common/tsp-baseline/t06/development/instances",
+  "bks": "/opt/epicco/common/tsp-baseline/t06/development/bks.json",
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "model": "deepseek-v4.1-flash",
+  "prompt_template": "enhance_tsp_hetero.md",
+  "prompt": {
+    "protocol_text": "Use the development suite for feedback. The formal end-to-end wall budget is T(n)=0.4n seconds, including solver and GPU startup, transfers and computation. Builds and queue wait are outside that budget.",
+    "selection_text": "The formal gate requires paired evidence across instances and seeds. It accepts better final quality at the same budget, or significantly faster attainment of the committed solver's final quality with no paired final cost regression."
+  },
+  "selection": "tsp-wall-v1"
+}

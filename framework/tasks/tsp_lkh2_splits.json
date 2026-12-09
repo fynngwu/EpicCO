@@ -1,0 +1,172 @@
+[
+  {
+    "band": [
+      100,
+      149
+    ],
+    "development": [
+      {
+        "name": "kroA100",
+        "n": 100,
+        "cost": 21282,
+        "sha256": "e103100c1cf31dfc06be95a9d04011b5a8753bb65a3339594ca34404e574bdf5"
+      },
+      {
+        "name": "lin105",
+        "n": 105,
+        "cost": 14379,
+        "sha256": "8d34cafef4279bf6ab077a5c5c75bc4757a509f9cbbfd42f7e3170a5e280e1cb"
+      }
+    ],
+    "test": [
+      {
+        "name": "eil101",
+        "n": 101,
+        "cost": 629,
+        "sha256": "537eb4836839ec6e4ff02fb9ca6833fa083a398b5fbb076b05954f0cbb7053c4"
+      },
+      {
+        "name": "kroB100",
+        "n": 100,
+        "cost": 22141,
+        "sha256": "283d8c912e3334deea76cc9fe95e915d09111979e7753d0affaf14d9aa21cdbe"
+      }
+    ]
+  },
+  {
+    "band": [
+      150,
+      249
+    ],
+    "development": [
+      {
+        "name": "ch150",
+        "n": 150,
+        "cost": 6528,
+        "sha256": "05abd424f773269b13477d367e534797aac080fb536a28074a72a9c0ba8064f5"
+      },
+      {
+        "name": "d198",
+        "n": 198,
+        "cost": 15780,
+        "sha256": "d4383f7a91eabb83f8b1be9b4b7bf98bf15f8c87851ad99e6aa6719046d414df"
+      }
+    ],
+    "test": [
+      {
+        "name": "u159",
+        "n": 159,
+        "cost": 42080,
+        "sha256": "1659117da1c9b76e2d63a2a622a3991660a1df655c03f31bb9b2e95f5c7e0365"
+      },
+      {
+        "name": "tsp225",
+        "n": 225,
+        "cost": 3916,
+        "sha256": "3d356ab7c1a724cd1e05e0809cf2db11932c3bc8f54f6124e02c2b6c7f5fd901"
+      }
+    ]
+  },
+  {
+    "band": [
+      250,
+      399
+    ],
+    "development": [
+      {
+        "name": "a280",
+        "n": 280,
+        "cost": 2579,
+        "sha256": "3fb489af4be6d04f2e84e73ec8302c32c65e6d344187b2347685fb311416e7bf"
+      },
+      {
+        "name": "lin318",
+        "n": 318,
+        "cost": 42029,
+        "sha256": "0de63cddb2a3ae9b10f3eaee4390ece107e2355445cdb5240db65a90eb1fe5fc"
+      }
+    ],
+    "test": [
+      {
+        "name": "gil262",
+        "n": 262,
+        "cost": 2378,
+        "sha256": "662dac76952a676c709d250b124e689ce6b85782c7c595e8b9666217aaae9b65"
+      },
+      {
+        "name": "pr299",
+        "n": 299,
+        "cost": 48191,
+        "sha256": "5d6f56b38a570e6cb30742b5ef112026f18600828a80993c3f047d20760d976f"
+      }
+    ]
+  },
+  {
+    "band": [
+      400,
+      599
+    ],
+    "development": [
+      {
+        "name": "rd400",
+        "n": 400,
+        "cost": 15281,
+        "sha256": "1f2543164d67d93eaea4537f3033a94fa8f14d105f3caf8a817abaddcd346693"
+      },
+      {
+        "name": "pcb442",
+        "n": 442,
+        "cost": 50778,
+        "sha256": "0f58bc2f1aa0023764ebc14b3b0dcb6e765ffe173963fdc1cb8443d969842b51"
+      }
+    ],
+    "test": [
+      {
+        "name": "pr439",
+        "n": 439,
+        "cost": 107217,
+        "sha256": "45118258cc9f42372f3eed76bcbc9a99902052b508ccdf65e5c5469398f1b2fa"
+      },
+      {
+        "name": "d493",
+        "n": 493,
+        "cost": 35002,
+        "sha256": "a017d8773a1bb279356929a3dd196df11d3fae7b9d45cc5e92d3385616252820"
+      }
+    ]
+  },
+  {
+    "band": [
+      600,
+      1000
+    ],
+    "development": [
+      {
+        "name": "d657",
+        "n": 657,
+        "cost": 48912,
+        "sha256": "5941905966fea245352cecbf32476508e5da1a4177972ca7e18ea6e4564c4f18"
+      },
+      {
+        "name": "rat783",
+        "n": 783,
+        "cost": 8806,
+        "sha256": "b9535dc5e44549f613bf6e34ee8667eed6f7a13e6b74c0b0451de95a480cabde"
+      }
+    ],
+    "test": [
+      {
+        "name": "p654",
+        "n": 654,
+        "cost": 34643,
+        "sha256": "6473052770dff7ccf9422545218f180cee38848391df77df54b2f0fd8928294e"
+      },
+      {
+        "name": "u724",
+        "n": 724,
+        "cost": 41910,
+        "sha256": "d13ca314d1c2cddebf473b4e049665ddd4c2814badf2be4b3ec15077dad6459f"
+      }
+    ]
+  }
+]

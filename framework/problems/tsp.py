@@ -97,8 +97,8 @@ def size(path):
 
 
 def time_limit(n):
-    """Search budget in seconds for the baseline smoke suite."""
-    return 1.0
+    """End-to-end solver wall-clock budget in seconds."""
+    return 0.4 * n
 
 
 def validate_instance(path, lo, hi):
@@ -150,7 +150,7 @@ def run_cmd(bindir, inst_path, sol_path, T, seed, opts=None):
         raise ValueError("LKH expands $ in tour output paths")
     params = solution.with_name(solution.name + ".par")
     params.write_text(
-        f"PROBLEM_FILE = {instance}\nTOUR_FILE = {solution}\n"
+        f"PROBLEM_FILE = {instance}\nTOUR_FILE = {solution}\nOUTPUT_TOUR_FILE = {solution}\n"
         f"RUNS = 1\nSEED = {seed:d}\nTIME_LIMIT = {T:.12g}\nTRACE_LEVEL = 1\n",
         encoding="utf-8",
     )

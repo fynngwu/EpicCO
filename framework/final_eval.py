@@ -24,6 +24,7 @@ from pathlib import Path
 FW = Path(__file__).resolve().parent
 sys.path.insert(0, str(FW))
 import poolclient   # noqa: E402
+import tsp_protocol  # noqa: E402
 
 SE = os.environ.get("SE_ROOT", "/opt/epicco")
 
@@ -53,6 +54,9 @@ def thin(tr, k=200):
 def main():
     spec = json.loads(Path(sys.argv[1]).read_text())
     P = importlib.import_module("problems." + spec["problem"])
+    tsp_wall = P.NAME == "tsp"
+    references = {name: json.loads(Path(s["bks"]).read_text()) for name, s in spec["suites"].items()
+                  if tsp_wall and s.get("bks")}
     IO = getattr(P, "io_slack", None) or (lambda p: 0.0)    # seconds on top of the time limit for reading the instance
     out = Path(spec["out"])
     (out / "runs").mkdir(parents=True, exist_ok=True)
@@ -63,6 +67,10 @@ def main():
         for line in open(resf):
             try:
                 r = json.loads(line)
+                if tsp_wall:
+                    scale = float(spec["suites"][r["suite"]].get("time_scale", 1.0))
+                    if r.get("protocol") != tsp_protocol.PROTOCOL or r["T"] != P.time_limit(r["n"]) * scale:
+                        sys.exit("TSP results use a different clock or budget. Choose a fresh output directory.")
                 done.add((r["arm"], r["suite"], r["name"], r["seed"]))
             except Exception:
                 pass
@@ -110,6 +118,8 @@ def main():
                     jobs.append({"cmd": cmd, "cwd": str(out / "runs"), "timeout": T * float(a.get("timeout_factor", 1.0)) + 180 + IO(str(f)), "stdout": log,
                                  "env": a.get("env", {}), "gpu": bool(a.get("gpu")) or
                                  ("bindir" in a and (Path(a["bindir"]) / ".cuda").is_file())})
+                    if tsp_wall:
+                        jobs[-1].update(tsp_protocol.job_options(cmd, sol, T))
                     meta.append((aname, sname, f, n, seed, T, sol, log, s.get("opts", {}), a))
     first = list(spec.get("suites_first", []))                       # these suites are finished before the others start
     rank = lambda i: 0 if meta[i][1] in first else 1                 # noqa: E731
@@ -122,22 +132,34 @@ def main():
                                   tag=spec.get("tag", "final"))
         with open(resf, "a") as fo:
             for (aname, sname, f, n, seed, T, sol, log, opts, a), r in zip(meta[c:c + CH], res):
-                v = P.verify(str(f), sol, opts)
-                slack = 5.0 + 0.03 * T + IO(str(f))
-                over = r["timed_out"] or r["elapsed"] > T * float(a.get("timeout_factor", 1.0)) + slack
-                ok = bool(v["ok"]) and not (over and not a.get("allow_overtime"))
+                gpu = r.get("gpu")
+                extra = {}
+                if tsp_wall:
+                    v = tsp_protocol.verified_result(P, str(f), sol, opts, T, r)
+                    r.update(v)
+                    ok, msg, over, tr = v["ok"], v["msg"], r["timed_out"], v["trace"]
+                    target = references.get(sname, {}).get(f.stem)
+                    extra = {"protocol": v["protocol"], "deadline_hit": v["deadline_hit"],
+                             "observed_exit_s": v.get("observed_exit_s"), "reference_cost": target,
+                             "time_to_reference_s": tsp_protocol.time_to_target(v, target)}
+                else:
+                    v = P.verify(str(f), sol, opts)
+                    slack = 5.0 + 0.03 * T + IO(str(f))
+                    over = r["timed_out"] or r["elapsed"] > T * float(a.get("timeout_factor", 1.0)) + slack
+                    ok = bool(v["ok"]) and not (over and not a.get("allow_overtime"))
+                    msg = v.get("msg", "")
+                    if gpu and r["rc"] != 0 and not r["timed_out"]:
+                        ok, msg = False, r.get("error") or ("CUDA solver exited with rc=%s" % r["rc"])
+                    tr = P.trace(sol, log) if a.get("trace", "plugin") == "plugin" else stdout_trace(log)
+                    tr = thin(tr)
                 cpu = r.get("cpu_s")
                 multi = cpu is not None and cpu > 1.03 * r["elapsed"] + 2.0          # one instance, one core
                 ok = ok and not multi
-                gpu = r.get("gpu")
-                msg = v.get("msg", "")
-                if gpu and r["rc"] != 0 and not r["timed_out"]:
-                    ok, msg = False, r.get("error") or ("CUDA solver exited with rc=%s" % r["rc"])
-                tr = P.trace(sol, log) if a.get("trace", "plugin") == "plugin" else stdout_trace(log)
                 fo.write(json.dumps({"arm": aname, "suite": sname, "name": f.stem, "n": n, "seed": seed, "T": T,
-                                     "elapsed": round(r["elapsed"], 2), "ok": ok, "cost": v["cost"] if v["ok"] else None,
+                                     "elapsed": r["elapsed"] if tsp_wall else round(r["elapsed"], 2),
+                                     "ok": ok, "cost": v["cost"] if ok else None,
                                      "overtime": bool(over), "multi_core": bool(multi), "cpu_s": cpu, "gpu": gpu, "msg": msg,
-                                     "trace": thin(tr)}) + "\n")
+                                     "trace": tr, **extra}) + "\n")
         print("chunk %d/%d done" % (c // CH + 1, (len(jobs) + CH - 1) // CH), flush=True)
     print("FINAL_EVAL_DONE", flush=True)
 
