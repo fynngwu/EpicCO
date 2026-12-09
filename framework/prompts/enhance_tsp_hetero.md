@@ -31,12 +31,18 @@ development instances in `instances/train/`. `targets.json` contains their refer
   execution and CUDA kernel launches in the Judge/Pool so they use its resource allocation.
 - `python3 tools/ctl.py run <instance> [<instance> ...] [--seed k]` builds the working
   tree and returns verified costs. Inspect solver logs in `runs/single/`.
-- `python3 tools/ctl.py eval full "<note>"` compares the current tree with the committed
-  version on the training suite. Read the summary, per-instance table and logs in
-  `runs/eval_<n>/`. Use `run` for preliminary checks.
+- Screen each new hypothesis with `python3 tools/ctl.py eval dev "<note>"`. It uses a
+  fixed small subset at the same instance budgets as the full suite. Inspect verified
+  costs, paired goal times and failures in `runs/eval_<n>/`. A promising screen supports
+  a full evaluation. Record weak or noisy results and revise or revert the candidate.
+- `python3 tools/ctl.py eval full "<note>"` compares a promising tree with the committed
+  version on the full development suite. Read its summary, per-instance table and logs.
+  Use `run` for a single build or correctness check.
 - `python3 tools/ctl.py commit "<note>"` keeps a tree only after a full evaluation of the
-  exact tree passes the Judge gate. {selection_text} Use `python3 tools/ctl.py revert` to
-  restore the committed tree when abandoning a direction.
+  exact tree passes the development-selection gate. {selection_text} Equal costs and
+  timing differences within the practical threshold are neutral in the paired wall-clock
+  gate. Use `python3 tools/ctl.py revert` to restore the committed tree when abandoning
+  a direction. Independent validation uses the frozen solver and held-out protocol.
 
 ## Working limits and memory
 

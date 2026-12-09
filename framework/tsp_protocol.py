@@ -149,6 +149,25 @@ def _sign_p(wins, count):
     return sum(math.comb(count, i) for i in range(wins, count + 1)) / (2 ** count)
 
 
+def _sign_evidence(votes):
+    wins = sum(vote > 0 for vote in votes)
+    losses = sum(vote < 0 for vote in votes)
+    return {"wins": wins, "losses": losses, "ties": len(votes) - wins - losses,
+            "p": _sign_p(wins, wins + losses)}
+
+
+def _passes_sign_gate(evidence):
+    return evidence["wins"] + evidence["losses"] >= 6 and evidence["p"] <= 0.025
+
+
+def _majority_vote(votes):
+    if len(votes) < 3:
+        return 0
+    wins = sum(vote > 0 for vote in votes)
+    losses = sum(vote < 0 for vote in votes)
+    return int(2 * wins > len(votes)) - int(2 * losses > len(votes))
+
+
 def time_to_target(record, target):
     if not record or not record.get("ok") or target is None:
         return None
@@ -176,18 +195,27 @@ def compare(items, candidate, committed):
         if old is None or new is None:
             reached = False
             continue
-        s[seed] = old - new >= max(2 * POLL_SECONDS, 0.05 * old)
+        difference = old - new
+        floor = max(2 * POLL_SECONDS, 0.05 * old)
+        s[seed] = 1 if difference >= floor else -1 if difference <= -floor else 0
     count = len(quality)
-    complete &= count >= 8 and all(len(rows) >= 3 for rows in quality.values())
-    quality_wins = sum(bool(rows) and median(rows.values()) < 0 for rows in quality.values())
-    speed_wins = sum(len(rows) >= 3 and sum(rows.values()) > len(rows) / 2 for rows in speed.values())
-    quality_p, speed_p = _sign_p(quality_wins, count), _sign_p(speed_wins, count)
-    quality_pass = complete and quality_p <= 0.025 and mean(mean(row.values()) for row in quality.values()) < 0
-    speed_pass = complete and noninferior and reached and speed_p <= 0.025
-    detail = (f"paired wall-clock gate on {count} instances: quality wins {quality_wins} (p={quality_p:.4g}), "
-              f"speed wins {speed_wins} (p={speed_p:.4g}), complete paired seeds={complete}, "
+    complete &= all(len(rows) >= 3 for rows in quality.values())
+    eligible = count >= 8 and complete
+    quality_signs = _sign_evidence([-median(rows.values()) if rows else 0 for rows in quality.values()])
+    speed_signs = _sign_evidence([_majority_vote(rows.values()) for rows in speed.values()])
+    quality_pass = (eligible and _passes_sign_gate(quality_signs)
+                    and mean(mean(row.values()) for row in quality.values()) < 0)
+    speed_pass = eligible and noninferior and reached and _passes_sign_gate(speed_signs)
+
+    def describe(evidence):
+        return ("{wins} wins, {losses} losses, {ties} ties (p={p:.4g} without ties)"
+                .format(**evidence))
+
+    detail = (f"development comparison on {count} instances: quality {describe(quality_signs)}, "
+              f"speed {describe(speed_signs)}, complete paired seeds={complete}, "
               f"no final cost regression={noninferior}, common targets reached={reached}")
-    return {"kind": PROTOCOL, "quality": quality_pass, "speed": speed_pass, "detail": detail}
+    return {"kind": PROTOCOL, "quality": quality_pass, "speed": speed_pass, "detail": detail,
+            "quality_signs": quality_signs, "speed_signs": speed_signs}
 
 
 if __name__ == "__main__":

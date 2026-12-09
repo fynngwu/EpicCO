@@ -225,6 +225,8 @@ class Judge:
         out = []
         seeds = seeds or self.C.get("seeds", [1])
         tr = self.train if suite in ("full", "train") else self.train[2::5]
+        if suite == "dev" and self.P.NAME == "tsp" and not tr:
+            tr = self.train[:1]
         opts = self.C.get("train_opts", {})
         for name, path, n in tr:
             for s in seeds:
@@ -429,7 +431,7 @@ class Judge:
                 break
             seeds.append(max(seeds) + 1)
         mc, mk = self.metrics(its, cc), self.metrics(its, kc)
-        txt = self.summary(eid, suite, h, ch, its, cc, kc, mc, mk, time.time() - t0, ps)
+        txt = self.summary(eid, suite, h, ch, its, cc, kc, mc, mk, time.time() - t0, nruns, ps)
         rd = self.W / "runs" / ("eval_%03d" % eid)
         (rd / "logs").mkdir(parents=True, exist_ok=True)
         (rd / "summary.md").write_text(txt)
@@ -456,15 +458,21 @@ class Judge:
         # what the fresh instances change: the verdict of the full gate next to the verdict a benchmark-only protocol
         # would have given for the same tree (the tree itself is kept in priv/builds/<hash>/src for later re-testing)
         m0 = self.orig_metrics(its)
-        g_full = self.gate(mc, mk, h, ch, m0, ps=ps)
-        g_train = self.gate(mc, mk, h, ch, None, use_fresh=False, ps=ps)
+        if suite == "dev" and self.C.get("selection") == tsp_protocol.PROTOCOL:
+            g_full = g_train = (False, "quick screen only; run eval full for version selection")
+        else:
+            g_full = self.gate(mc, mk, h, ch, m0, ps=ps)
+            g_train = self.gate(mc, mk, h, ch, None, use_fresh=False, ps=ps)
         self.ledger({"type": "eval", "id": eid, "suite": suite, "hash": h, "committed": self.st["version"], "m": mc,
                      "mk": mk, "m0": m0, "note": note, "runs": nruns, "wall": time.time() - t0, "seeds": seeds, "paired": ps,
                      "gate": g_full[0], "gate_why": g_full[1], "gate_benchmark_only": g_train[0]})
         return 0, txt
 
-    def summary(self, eid, suite, h, ch, its, cc, kc, mc, mk, wall, ps=None):
-        L = ["# eval_%03d  suite=%s  tree=%s  committed=v%d  (%d runs, %.0fs)" % (eid, suite, h, self.st["version"], len(its), wall), ""]
+    def summary(self, eid, suite, h, ch, its, cc, kc, mc, mk, wall, nruns, ps=None):
+        counts = "%d runs, %.0fs" % (len(its), wall)
+        if self.C.get("selection") == tsp_protocol.PROTOCOL:
+            counts = "%d instance/seed rows, %d new solver runs, %.1fs after build" % (len(its), nruns, wall)
+        L = ["# eval_%03d  suite=%s  tree=%s  committed=v%d  (%s)" % (eid, suite, h, self.st["version"], counts), ""]
         L.append("| | this tree | committed v%d |" % self.st["version"])
         L.append("|---|---|---|")
         lab = ("training set: mean gap to the reference", "training set: instances at the reference") if self.C.get("dynamic_ref") else (
@@ -519,6 +527,9 @@ class Judge:
         if suite == "full":
             ok, why = self.gate(mc, mk, h, ch, m0, ps=ps)
             L += ["", "Commit gate: %s%s" % ("PASS" if ok else "not passed", "" if ok else " (" + why + ")")]
+        elif self.C.get("selection") == tsp_protocol.PROTOCOL:
+            L += ["", "Quick screen on a development subset at the regular instance budgets. "
+                  "Use the paired costs and goal times to decide whether to run eval full."]
         return "\n".join(L) + "\n"
 
     def orig_metrics(self, its):

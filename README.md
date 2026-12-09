@@ -145,15 +145,20 @@ saw the tour, subject to sampling and OS scheduling resolution. A crash or missi
 fails the run. Use fresh output directories for changes to the timing protocol or budget.
 Diagnostic runs can use `time_scale`. Formal runs use its default of one.
 
-The formal gate remeasures candidate and committed solver together on matching development
-instances and seeds. It needs at least eight instances with three paired seeds each. Each
-instance contributes one vote. The quality route requires a favorable overall mean and
-negative median paired cost changes on enough instances. The speed route uses the committed
-solver's final cost as the shared target for each pair, requires no paired final cost
-regression, and counts a speed win on an instance only when a majority of seeds reaches
-that target at least 100 ms and 5% sooner. Both routes use a one-sided exact sign test with
-a per-route threshold of 0.025. Judge exports per-pair goal times and final evaluation
-records verified curves and time to the published reference when configured.
+Use `ctl.py eval dev "<note>"` for a quick screen on the existing development subset
+at the regular per-instance budgets, then `eval full` for promising candidates. The
+development-selection gate remeasures both solvers on matching instances and seeds.
+It needs at least eight instances with three paired seeds each. The quality route
+requires a favorable overall mean and uses the median paired cost change as each
+instance's vote. The speed route requires no paired final cost regression and votes
+on time to the committed solver's final cost. A paired time difference needs to be
+at least 100 ms and 5% to count in either direction. An instance casts a directional
+speed vote when a strict majority of its seeds agree. Each route uses an exact
+one-sided sign test at 0.025, excludes ties, and requires at least six directional
+votes. Judge exports per-pair goal times. Development votes guide version selection.
+Statistical claims use a separate analysis of the frozen solvers on held-out
+results, which include verified curves and time to the published reference when
+configured.
 
 The local Pool uses one logical CPU per available physical core. Reserve the Agent's
 CPU cores and their SMT siblings using Pool affinity or `SE_POOL_EXCLUDE`. Set
