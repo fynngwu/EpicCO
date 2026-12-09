@@ -55,6 +55,39 @@ and is replaced by `$SE_ROOT` when a campaign is created.
    recorded in `camp/<name>/priv/ledger.jsonl`, the accepted versions in `camp/<name>/priv/versions/`.
 5. Final test: `python3 framework/final_eval.py <spec.json>` (format in the file's header), then `framework/final_tables.py`.
 
+## LKH-2 TSP baseline
+
+The `tsp` plugin supports symmetric TSPLIB `EUC_2D` instances and native LKH tour files.
+It checks that each node occurs exactly once and sums the rounded edge lengths, including the
+return edge. If LKH reports a tour length, the checker verifies that value too.
+
+Download the [official LKH-2.0.12 release archive](https://github.com/keldhelsgaun/LKH/releases/download/LKH-2.0.12/LKH-2.0.12.tgz)
+and verify its published SHA-256 before extracting it into local storage.
+
+```text
+c012c1dcf662ee054f1b16722378223e5b4cbffecaccd451e75c62012d0d15ac  LKH-2.0.12.tgz
+```
+
+The [upstream terms](https://keldhelsgaun.github.io/LKH/LKH/) permit academic and non-commercial use
+and reserve rights to the author. Keep the original archive, extracted source and built solver in
+local research storage such as the ignored `common/tsp-baseline/` directory.
+
+Use `"problem": "tsp"` in a [final evaluation spec](framework/final_eval.py) and point the arm's
+`tree` at the extracted `LKH-2.0.12` directory. EpicCO copies `SRC` to a temporary directory
+and runs `make -j2 -B CC=gcc` there. The reference build used GCC 11.4.0 and GNU Make 4.3,
+with the upstream `TWO_LEVEL_TREE` and `-O3 -Wall -IINCLUDE -DTWO_LEVEL_TREE -g -flto=auto`
+flags and `-lm` at link time.
+
+For a short check, start a local worker with `python3 framework/pool.py <pool-dir>`, point the
+spec's `pool` at that directory and run `python3 framework/final_eval.py <spec.json>`.
+Use [eil51](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/eil51.tsp.gz) and
+[berlin52](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/berlin52.tsp.gz) with
+seed `1` and `time_scale` of `1.0`. The plugin writes a parameter file with `RUNS = 1`,
+`TIME_LIMIT = 1` second of solver user CPU time and `TRACE_LEVEL = 1`. TSPLIB lists
+optima of `426` and `7542` respectively. The evaluator records verified cost, worker elapsed
+time, and process CPU time in `results.jsonl`.
+See the [TSPLIB optimum list](https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/TSP-BEST.html).
+
 ## Citation
 
 If you find our solvers or code useful in your research, you can cite our work as follows:
