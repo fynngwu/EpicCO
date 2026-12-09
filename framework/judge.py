@@ -327,7 +327,7 @@ class Judge:
     def committed_build(self):
         return self.build(self.priv / "versions" / ("v%d" % self.st["version"]) / "src")
 
-    def paired(self, its, cc, kc):
+    def paired_comparison(self, its, cc, kc):
         """Paired comparison of two trees on the training instances: per instance, the relative cost difference
         (first tree - second tree, % of the second) averaged over the seeds measured on BOTH; then mean, standard
         error over the instances and t = mean / SE. Independent of the reference values."""
@@ -386,7 +386,7 @@ class Judge:
             nruns += len(plan)
             self.run_items(plan, "eval_%03d" % eid)
             cc, kc = self.cache(h), self.cache(ch)
-            ps = self.paired(its, cc, kc) if ch != h else None
+            ps = self.paired_comparison(its, cc, kc) if ch != h else None
             # adaptive re-test: a tree that is neither clearly better nor clearly not better than the committed version
             # after the seeds measured so far gets one more seed (both trees, same instances), up to max_seeds
             if not rt or ps is None or len(seeds) >= int(rt.get("max_seeds", 3)):
@@ -576,7 +576,7 @@ class Judge:
             self.run_items(plan, "commit_%03d" % le["id"], prio=4)
         cc, kc = self.cache(h), self.cache(ch)
         mc, mk = self.metrics(its, cc), self.metrics(its, kc)
-        ps = self.paired(its, cc, kc)
+        ps = self.paired_comparison(its, cc, kc)
         ok, why = self.gate(mc, mk, h, ch, self.orig_metrics(its), ps=ps)
         if not ok:
             return self.refuse(why + (" (measured on the current fresh instances: this tree %s%%, committed %s%%)" % (

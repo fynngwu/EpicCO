@@ -103,6 +103,25 @@ and the pool holds an exclusive CUDA lease across cooperating workers of the sam
 host. Submit GPU work after a CUDA-enabled worker's heartbeat appears. The stock LKH-2 tree
 continues to use its CPU build.
 
+### CPU/GPU development smoke campaign
+
+Use [the TSP smoke task](framework/tasks/tsp_lkh2_hetero_smoke.json) with the LKH archive and
+two TSPLIB instances prepared as above. Set `SE_ROOT` to the checkout, bind the CUDA toolkit
+with `SE_TOOLCHAIN` for the agent sandbox, and put its `bin` directory on the Judge's build
+PATH (`SE_TOOLCHAIN_BIN`). Configure the OpenCode Go token helper and point `SE_POOL` at a
+running CUDA-enabled pool.
+
+```sh
+python3 framework/setup_camp.py tsp-smoke framework/tasks/tsp_lkh2_hetero_smoke.json --no-fresh
+python3 framework/judge.py "$SE_ROOT/camp/tsp-smoke" calib
+python3 framework/drive.py "$SE_ROOT/camp/tsp-smoke"
+```
+
+The task uses DSF and the [heterogeneous development prompt](framework/prompts/enhance_tsp_hetero.md).
+The agent compiles in its workspace and submits official runs through `ctl.py`. The existing
+Judge controls evaluation and version acceptance, and `NOTES.md` carries findings across sessions.
+Use a separate campaign and evaluation protocol for performance measurements.
+
 ## Citation
 
 If you find our solvers or code useful in your research, you can cite our work as follows:

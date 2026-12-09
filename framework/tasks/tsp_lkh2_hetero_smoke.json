@@ -1,0 +1,20 @@
+{
+  "problem": "tsp",
+  "upstream": "/opt/epicco/common/tsp-baseline/LKH-2.0.12",
+  "src_subdirs": [
+    "SRC"
+  ],
+  "src_files": [
+    "README.txt"
+  ],
+  "train_dir": "/opt/epicco/common/tsp-baseline/instances",
+  "bks": "/opt/epicco/framework/tasks/tsp_lkh2_smoke_bks.json",
+  "seeds": [
+    1
+  ],
+  "budget_h": 0.05,
+  "session_cap_s": 120,
+  "model": "deepseek-v4.1-flash",
+  "prompt_template": "enhance_tsp_hetero.md",
+  "prompt": {}
+}
