@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # Deploy the heterogeneous research branch to a separate server directory.
 #   REMOTE=gpu-server ./deploy_hetero.sh
-# The live LKH experiment directory is copied once (excluding its runtime state)
-# and then only the files of this branch are updated.
+# The first deployment is seeded from an existing checkout on the same machine
+# (toolchains, CUDA, proot and the frozen instances are copied locally on the
+# server, never uploaded); after that only this branch's files are updated.
 set -euo pipefail
 LOCAL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REMOTE="${REMOTE:-gpu-server}"
 DEST="${DEST:-/home/wufy/epicco-hetero}"
+SEED="${SEED:-/home/wufy/epicco}"
 
 ssh "$REMOTE" "mkdir -p '$DEST'"
-rsync -a --exclude 'camp/' --exclude 'pool_lkh/' --exclude 'pool_hetero*/' \
-    --exclude 'logs/' --exclude 'results/' "$LOCAL/" "$REMOTE:$DEST/"
+ssh "$REMOTE" "if [ -d '$SEED' ] && [ ! -e '$DEST/.seeded' ]; then
+  rsync -a --exclude 'camp/' --exclude 'pool_lkh/' --exclude 'pool_hetero*/' \
+    --exclude 'logs/' --exclude 'results/' --exclude 'pool/' --exclude 'islands/' \
+    --exclude 'dist/' --exclude 'pool.log' --exclude 'data/cvrp/' \
+    --exclude 'upstream/CVRPController/' --exclude 'upstream/HGS-CVRP/' \
+    --exclude 'common/empty/agent/' \
+    '$SEED/' '$DEST/' && touch '$DEST/.seeded';
+fi"
 
 FILES=(
   framework/pool.py framework/judge.py framework/problems/tsp.py
@@ -22,7 +30,7 @@ FILES=(
   tests/validate_hetero_resources.py tests/hetero_probe.cu
   docs/hetero-tsp-knowledge.md docs/hetero-tsp-prep-report.md docs/hetero-tsp-protocol.md
   launch_hetero_islands.sh status_hetero.sh stop_hetero.sh run_hetero_campaign.sh install_hetero_service.sh
-  README.md data/make_tsp_large.py data/fetch_tsplib.sh
+  README.md data/make_tsp_large.py data/fetch_tsplib.sh data/tsp/large6
 )
 cd "$LOCAL"
 rsync -a --relative "${FILES[@]}" "$REMOTE:$DEST/"

@@ -80,10 +80,10 @@ def main():
             touch(POOL / "STOP")
             return
 
-        # pool heartbeat
+        # pool heartbeat (a missing heartbeat at startup is not a stall)
         hb = POOL / "pool.hb"
-        age = now - hb.stat().st_mtime if hb.exists() else 1e9
-        if age > 180:
+        age = now - hb.stat().st_mtime if hb.exists() else None
+        if age is not None and age > 180:
             log("ALERT pool heartbeat is %.0fs old" % age)
 
         # health snapshot
@@ -116,7 +116,7 @@ def main():
             try:
                 ages.append(now - L.stat().st_mtime)
             except OSError:
-                ages.append(1e9)
+                pass
         if ages and min(ages) > 3600 and now - st.get("last_restart", 0) > 2700:
             log("ALERT no ledger event for %.0f min on any island; requesting a restart" % (min(ages) / 60.0))
             for name in ISLANDS:

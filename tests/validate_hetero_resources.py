@@ -145,6 +145,25 @@ def main():
         check("failed job returns rc=7", res2["fail"].get("rc") == 7, "rc=%s" % res2["fail"].get("rc"))
         check("pool still runs jobs after a failure", out2["after"].startswith("affinity_cpus=1 "),
               out2["after"].splitlines()[0])
+
+        # GPU-4: four cores plus the exclusive device, alongside a one-core job.
+        submit("gpu4", 4, 1, 3, "gpu")
+        submit("cpu1b", 1, 0, 1, "cpu")
+        res3 = wait(["gpu4", "cpu1b"])
+        out3 = {j: (WORK / (j + ".out")).read_text().strip() for j in res3}
+        check("gpu4 affinity = 4 cores", out3["gpu4"].startswith("affinity_cpus=4 "),
+              out3["gpu4"].splitlines()[0])
+        check("gpu4 job got 4 distinct cores", len(set(res3["gpu4"]["cpus"])) == 4, str(res3["gpu4"]["cpus"]))
+        check("gpu4 sees a device", "device=" in out3["gpu4"] and "device=-1" not in out3["gpu4"],
+              out3["gpu4"].splitlines()[0])
+        check("gpu4 utilisation sampled > 0", (res3["gpu4"].get("gpu_util_max") or 0) > 0,
+              "max=%s mean=%s" % (res3["gpu4"].get("gpu_util_max"), res3["gpu4"].get("gpu_util_mean")))
+        check("gpu4 and cpu1b overlap in time", overlap(res3["gpu4"], res3["cpu1b"]),
+              "gpu4 %s..%s cpu1b %s..%s" % (res3["gpu4"]["start"], res3["gpu4"]["start"] + res3["gpu4"]["elapsed"],
+                                            res3["cpu1b"]["start"], res3["cpu1b"]["start"] + res3["cpu1b"]["elapsed"]))
+        check("gpu4 and cpu1b cores are disjoint",
+              not (set(res3["gpu4"]["cpus"]) & set(res3["cpu1b"]["cpus"])),
+              str((res3["gpu4"]["cpus"], res3["cpu1b"]["cpus"])))
         ok = all(x[1] for x in checks)
         for name, good, detail in checks:
             print(("PASS " if good else "FAIL ") + name + ("  [" + detail + "]" if detail else ""))

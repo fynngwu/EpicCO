@@ -288,7 +288,7 @@ class Judge:
                 elif cpu > 1.03 * r["elapsed"] + 2.0:
                     ok, msg = False, "used more than one core (CPU time %.1fs in %.1fs of wall clock)" % (cpu, r["elapsed"])
             rec = {"key": key, "name": name, "grp": grp, "seed": seed, "T": T, "elapsed": round(r["elapsed"], 2), "cpu_s": cpu,
-                   "cpus": budget, "gpu": int(r.get("gpu") or 0),
+                   "cpus": budget, "gpu": r.get("gpu"),
                    "gpu_util_max": r.get("gpu_util_max"), "gpu_util_mean": r.get("gpu_util_mean"),
                    "gpu_mem_max": r.get("gpu_mem_max"),
                    "rc": r["rc"], "ok": ok, "cost": v["cost"] if ok else None, "msg": msg, "log": str(log), "sol": str(sol)}

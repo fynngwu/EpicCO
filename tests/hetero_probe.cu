@@ -4,6 +4,7 @@
 // that nvidia-smi sampling in the pool records real utilisation.
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <sched.h>
 #include <cuda_runtime.h>
 #include <omp.h>
@@ -42,14 +43,18 @@ int main(int argc, char **argv) {
     cudaEventCreate(&a);
     cudaEventCreate(&b);
     cudaEventRecord(a);
-    for (int s = 0; s < seconds * 20; ++s) {
-        burn<<<n / 256, 256>>>(x, n, 2000);
+    auto start = std::chrono::steady_clock::now();
+    int launches = 0;
+    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < seconds) {
+        for (int k = 0; k < 8; ++k) burn<<<n / 256, 256>>>(x, n, 2000);
+        cudaDeviceSynchronize();
+        launches += 8;
     }
     cudaEventRecord(b);
     cudaEventSynchronize(b);
     float ms = 0;
     cudaEventElapsedTime(&ms, a, b);
-    printf("kernel_ms=%.1f\n", ms);
+    printf("kernel_ms=%.1f launches=%d\n", ms, launches);
     cudaFree(x);
     return 0;
 }

@@ -42,8 +42,9 @@ CPU/GPU/显存/端到端成本；所有 tour 由 `framework/problems/tsp.py` 独
 - **GPU 独占**：沿用“设备槽”机制，`SE_GPU_SHARE=1` 时一个设备同一时刻只属于一个任务；任务得到
   `CUDA_VISIBLE_DEVICES`。pool 在任务运行期间每 2 秒用 `nvidia-smi` 采样该设备的利用率和显存，
   把 `gpu_util_max/gpu_util_mean/gpu_mem_max` 写入 done 记录。
-- **judge 预算判定**：CPU-1 任务仍在构建时执行原有的线程/子进程/亲和性扫描；CPU>1 任务跳过该扫描，
-  但运行后按 `cpu_s > 1.15 × N × wall + 2s` 判定超预算并记为该 run 失败。
+- **judge 预算判定**：CPU-1 任务仍在构建时执行原有的线程/子进程/亲和性扫描，运行后保留原有的
+  `cpu_s > 1.03 × wall + 2s` 单核判定；声明 N>1 核的任务跳过构建扫描，运行后按
+  `cpu_s > 1.15 × N × wall + 2s` 判定超预算并记为该 run 失败。
 - **GPU 有效性**：不再用 `.cu` 文件或 `USE_GPU` 标记判断；eval 输出与 `ctl.py status` 显示实测 GPU 利用率，
   CPU-only 变体在 GPU 任务中显示 0%，由 Agent 自行判断是否值得占设备。
 - **向后兼容**：CVRP 等旧任务没有 `resources`，pool 默认 1 核、judge 保持单核扫描；旧 GPU-TSP 任务的
@@ -51,28 +52,89 @@ CPU/GPU/显存/端到端成本；所有 tour 由 `framework/problems/tsp.py` 独
 - **构建契约**：新增 `src/build.sh`（参数为输出目录）支持，便于 Agent 自带 CMake/Makefile/nvcc 命令；
   原有 `Makefile.epicco` 与 `.cu` 分支保留。
 
-（待填：多核/GPU 调度的实测验证结果）
+实测（2026-12-09，RTX 4060 Laptop）：`tests/validate_hetero_resources.py` 的 19 项检查全部 PASS：
+4 核任务亲和性为 [0,1,2,3]、`OMP/TSP_THREADS=4`；1 核任务只得到 [4]；4 核任务与 GPU 任务在时间上重叠
+且核心不相交；两个 GPU 任务不重叠；GPU 任务看到 device 0；GPU 利用率实测 max 100%、mean 66.7%；
+超时任务在 1.00 s 被杀死并标记 `timed_out`；失败任务记录 `rc=7`；pool 在失败后继续正常服务；
+**GPU-4 任务（4 核 + GPU）**亲和性为 4 个不同物理核、看到 device 0、利用率 max/mean 100%，并与
+1 核任务并发且核心不相交。详见第 5 节。
 
 
 ## 3. 实验吞吐与预算
 
-按当前 dev10 与官方预算，单轮 10 实例的求解时间约为 27 秒（1+1+1+1+2.5+2.5+4+4+5+5）；一次完整
+按 dev10 与官方预算，单轮 10 实例的纯求解时间约为 27 秒（1+1+1+1+2.5+2.5+4+4+5+5）；一次完整
 `eval full` 通常需要 2 个基准种子 + 2 个候选种子，约 108 秒，加构建与校验约 2–3 分钟。
 
-- GPU-4/GPU-1：单卡串行，约 20–25 次完整 eval/小时；12 小时约 240–300 次（不含 probe）。
-- CPU-4：pool 有 5 个物理核，一次一个 4 核任务，吞吐与 GPU 任务相近；CPU-1 可与其他任务并行填充空余核。
-- 三个 island 同时运行时，GPU 任务会互相排队；建议正式实验采用 1 个 GPU 主岛 + 1 个 GPU 侦察岛 +
-  1 个 CPU 侦察岛，并让 Agent 在等待 GPU 时做代码与小型实例验证。
+实测（2026-12-09）：
 
-（正式数字以本轮短实验实测为准，待填。）
+- **标定**：S6（LKH CPU-4）3 个种子 wall 80 s；S5（GPU-1，CUDA 种子）84 s；G4（GPU-4，CUDA 种子）
+  168 s。G4 与 S5 的 GPU 标定串行，G4 等待 S5，说明单卡确实被独占调度，没有并发抢占。
+- **基线**：CPU-4 的 4 起点跑完 dev10 用 27.4 s；GPU-1 的 16 starts 用 27.6 s（见第 4 节）。
+- **三岛并发**：pool 固定 5 个物理核；GPU 任务串行，CPU-4 任务使用 4 个空核，1 核任务填充剩余核。
+- **10 分钟三岛 smoke（10:27:35–10:37:35）**：三岛标定完成，三岛 drive 会话启动；用同一 v0 树手动
+  probe 验证三条完整闭环（claim → build → run → verify → ledger）：
+  - **S6 CPU-4**：`eval_001`，2 实例 × 2 种子 = 4 runs，0 失败，`cpus=4`，CPU 时间约 0.9 s / 1 s wall；
+  - **S5 GPU-1**：`eval_001`，4 runs，0 失败，`cpus=1`，device 0，GPU 利用率 max 96% / 66% / 2%；
+  - **G4 GPU-4**：`eval_001`，4 runs，0 失败，`cpus=4`，device 0，GPU 利用率 max 95% / 93% / 32%。
+  - G4 的 Agent 在 10 分钟内完成了 CUDA 种子的构建，但尚未自行发起 eval；probe 由收尾验证发起，
+    覆盖了 GPU-4 的完整闭环。
+- **5 分钟确认 smoke（更新 watchdog/judge 后）**：启动阶段不再出现 watchdog 误报，标定缓存命中，
+  三岛会话启动，10:43:59 干净停止（`launch rc=1` 是 deadline 的正常退出），0 个残留进程。
+- probe 只是闭环/隔离验证，不是算法结论；CUDA 种子在相同树上的两次 probe 就有约 0.43% 的测量差异，
+  说明其方差明显高于 LKH，正式评价必须固定种子并记录有效/无效 tour。
 
 ## 4. 基线性能
 
-（待填：LKH CPU-1、LKH CPU-4 多起点、GPU-TSP 16 starts 的 dev10 结果与差距）
+在冻结 dev10、官方预算下实测（2026-12-09，`framework/hetero_baseline.py`）：
+
+| 求解器 | 资源 | dev10 平均差距 vs CPU-1 LKH | 逐规模差距（%） | wall |
+|---|---|---:|---|---:|
+| 原始 LKH，单起点 | CPU-1 | 0（冻结 bks 即其参考值） | 全部 0 | — |
+| LKH 4 个独立起点，取最好 | CPU-4 | **+0.0003%** | n=100 0；n=200 0；n=500 0；n=800 +0.0035；n=1000 -0.0022 | 27.4 s |
+| CUDA ILS，16 starts | GPU-1 | **+2.4818%** | n=100 +1.179；n=200 +1.347；n=500 +2.707；n=800 +3.385；n=1000 +3.791 | 27.6 s |
+
+解读：
+
+- dev10 已经被单核 LKH 饱和，**4 核 4 起点并不能在成本上超过单核参考**（+0.0003% 是噪声量级，
+  只在 c800 上略差 1 个单位、u1000 上略好 1 个单位）。多核的资源收益必须到更难/更大的实例上才看得出来；
+  这正是下一轮要用 large6、TSPLIB 和困难合成集的原因。
+- 既有 CUDA ILS 种子的质量在固定预算下明显落后（平均 +2.48%，n=1000 +3.79%）；它可以作为 GPU 侧的
+  正确性/速度参照，但不能直接作为最终算法。本轮 10 个 GPU tour 都通过了独立验证器，但高 start 数下的
+  竞态仍然存在（见第 6 节），所以基线使用保守的 `starts=16`，无效 tour 会被计数而不是隐藏。
+- 两条基线的 wall 都约 27.5 s，说明在当前 dev10 预算下，“跑完 10 个实例”的时间主要由预算决定，
+  而不是由 CPU/GPU 吞吐决定；吞吐差异要到更多 eval 或更大实例上才显现。
 
 ## 5. 真实 GPU 验证
 
-（待填：probe 的 CPU 亲和性、OMP 线程、GPU 设备可见性、nvidia-smi 利用率、GPU 独占性）
+2026-12-09 在服务器 `~/epicco-hetero` 上用真实 RTX 4060 Laptop 运行
+`python3 tests/validate_hetero_resources.py`，19 项检查全部 PASS：
+
+| 检查 | 实测 |
+|---|---|
+| 4 核任务的亲和性 | `affinity_cpus=4`，核心 [0,1,2,3] |
+| 4 核任务的 OpenMP 线程 | `omp_threads=4`（pool 注入 `OMP_NUM_THREADS/TSP_THREADS=4`） |
+| 1 核任务的亲和性 | 只得到 [4] |
+| 4 核任务与 GPU 任务并发 | 时间重叠，核心集合不相交（[0,1,2,3] vs [4]） |
+| 两个 GPU 任务 | 不重叠，第二个等第一个结束后才开始 |
+| GPU 设备可见性 | `device=0`，`NVIDIA GeForce RTX 4060 Laptop GPU` |
+| GPU 利用率采样 | `gpu_util_max=100%`，`gpu_util_mean=66.7%`（任务运行期间每 2 s 采样） |
+| 超时任务 | 1 s 限制，1.00 s 被杀死，`timed_out=true` |
+| 失败任务 | `rc=7` 被记录，pool 未退出 |
+| 失败后的恢复 | 后续 1 核任务正常运行，亲和性/线程数正确 |
+| **GPU-4 任务的亲和性** | `affinity_cpus=4`，4 个不同物理核 [0,2,3,1] |
+| **GPU-4 任务的设备与利用率** | `device=0`，`gpu_util_max/mean=100%` |
+| **GPU-4 与 1 核任务并发** | 时间重叠，核心不相交（[0,2,3,1] vs [4]） |
+
+结论：多核亲和性、GPU 独占、GPU-4（4 核 + GPU）并发、GPU 利用率实测、超时和异常恢复都在真实硬件上
+验证通过。GPU 利用率是 `nvidia-smi` 的实测值，不是从 `.cu` 文件或 `USE_GPU` 标记推断的；CPU-only
+变体在 GPU 任务中会显示 0%，Agent 需要自己判断是否值得占用设备。
+
+验证过程中发现并修复了两个问题：
+
+- probe 的 GPU burn 循环原来按固定 launch 次数运行，实际只忙约 0.4 s，2 s 采样可能完全错过；改为按
+  wall-clock 截止时间循环后，GPU 利用率稳定被采样到（max 100%）。
+- watchdog 在启动时把“心跳/ledger 尚不存在”误判为长时间停顿并写 `RESTART`；现在缺失的心跳/ledger 被
+  跳过，只有已存在且超过阈值才告警。10 分钟 smoke 的启动阶段不再出现误报。
 
 ## 6. 尚未解决的问题与风险
 
