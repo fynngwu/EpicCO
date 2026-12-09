@@ -66,7 +66,7 @@ def main(root):
     (root / ("pool.info.w" + wid if wid else "pool.info")).write_text(json.dumps(info))
     last_hb = 0.0
     while True:
-        now = time.time()
+        now = time.monotonic()
         for jid, (proc, job, t0, cores, fo, fe, gpu) in list(live.items()):
             # reap with wait4 so that the CPU time of the run (process + its waited-for children) is recorded:
             # a run that consumed more CPU seconds than wall-clock seconds used more than one core
@@ -98,9 +98,11 @@ def main(root):
                     except Exception:
                         pass
                 tmp = d / (jid + ".tmp")
-                tmp.write_text(json.dumps({"id": jid, "rc": rc, "elapsed": time.time() - t0, "timed_out": to,
+                tmp.write_text(json.dumps({"id": jid, "rc": rc, "elapsed": now - t0, "timed_out": to,
                                            "cpu": cores[0], "cpus": cores, "cpu_limit": len(cores),
-                                           "start": t0, "cpu_s": job.get("_cpu"),
+                                           "start": t0, "submitted": job.get("submitted"),
+                                           "wait_s": max(0.0, t0 - job["submitted"]) if job.get("submitted") else None,
+                                           "cpu_s": job.get("_cpu"),
                                            "gpu": gpu,
                                            "gpu_util_max": job.get("_gpu_util_max"),
                                            "gpu_util_mean": (job["_gpu_util_sum"] / job["_gpu_samples"]
@@ -149,7 +151,7 @@ def main(root):
                         jid = cand_nm[:-5]
                         tmp = d / (jid + ".tmp")
                         tmp.write_text(json.dumps({"id": jid, "rc": -2, "elapsed": 0.0, "timed_out": False,
-                                                   "cpu": None, "start": time.time(),
+                                                   "cpu": None, "start": time.monotonic(),
                                                    "error": "job requests a GPU but SE_GPU_IDS is empty"}))
                         os.replace(tmp, d / (jid + ".json"))
                         try:
@@ -163,7 +165,7 @@ def main(root):
                         jid = cand_nm[:-5]
                         tmp = d / (jid + ".tmp")
                         tmp.write_text(json.dumps({"id": jid, "rc": -2, "elapsed": 0.0, "timed_out": False,
-                                                   "cpu": None, "start": time.time(),
+                                                   "cpu": None, "start": time.monotonic(),
                                                    "error": "job requests %d cores but the pool has %d" % (need, len(slots))}))
                         os.replace(tmp, d / (jid + ".json"))
                         try:
@@ -219,11 +221,11 @@ def main(root):
                                             preexec_fn=(lambda cs=cores: os.sched_setaffinity(0, set(cs))))
                     if not job.get("stderr"):
                         fe = fo
-                    live[jid] = (proc, job, time.time(), cores, fo, fe, gpu)
+                    live[jid] = (proc, job, time.monotonic(), cores, fo, fe, gpu)
                 except Exception as ex:   # bad command: report instead of dying
                     tmp = d / (jid + ".tmp")
                     tmp.write_text(json.dumps({"id": jid, "rc": -1, "elapsed": 0.0, "timed_out": False,
-                                               "cpu": cores[0], "cpus": cores, "start": time.time(),
+                                               "cpu": cores[0], "cpus": cores, "start": time.monotonic(),
                                                "error": repr(ex)}))
                     os.replace(tmp, d / (jid + ".json"))
                     try:

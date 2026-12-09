@@ -12,6 +12,14 @@ tests/gpu_report.json
 # LKH-3 sources are research-use-only and are assembled locally by setup.sh
 upstream/lkh3/src/
 upstream/lkh3/solver
+# G4 starting tree: assembled from the LKH-3 checkout and the GPU reference
+upstream/hetero_G4/src/
+upstream/hetero_G4/gpu_ref/
+upstream/hetero_G4/LICENSE
+upstream/hetero_G4/solver
+# EAX baseline: third-party Apache-2.0 sources are assembled locally, not committed
+upstream/eax/bin/
+upstream/eax/LICENSE
 
 # local toolchains, CLI bundle and sandbox state
 common/tools/claude

@@ -35,15 +35,19 @@ Two improvements count equally:
 - at the same cost, less time (time-to-target is measured in the final test).
 
 You work with the frozen training set in `instances/train/` ({n_train} instances: two at each size 100, 200, 500, 800
-and 1000, one uniform and one clustered at every size). Every project uses exactly these files. `targets.json` lists
-the reference cost of the original LKH-3 under the official time limit. The gap of a run is
+and 1000 — one uniform and one structured at every size; the structured families are
+multiscale clusters (n=100, 800), anisotropic clusters (n=200, 1000) and well-separated
+blobs (n=500), so the set is not tuned to one geometry or to one solver). Every project uses exactly these files. `targets.json` lists
+the reference cost of LKH-3 measured at the official budget (best of four seeds), so a gap
+below zero means beating a strong LKH run, not a weak one. The gap of a run is
 100 × (cost − reference) / reference; every size has the same weight.{rotate_text}{island_text}
 
 Every version is measured by the evaluation service, never by the solver's own report: the tour is re-read, checked
 for feasibility and its cost recomputed.
 
-The training set is a sample. The final test uses unseen instances, new seeds, larger sizes and TSPLIB instances.
-A change that only helps these ten files is worth nothing.
+The training set is a sample. The final test uses unseen instances of the same five sizes with fresh seeds, and
+held-out TSPLIB instances in the 100–1000 range (nothing above 1000). A change that only helps these ten files is
+worth nothing.
 
 ## Tools
 - `python3 tools/ctl.py status` — committed version, current tree, evaluations, your declared direction and resource mode.

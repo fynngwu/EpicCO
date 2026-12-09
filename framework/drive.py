@@ -83,7 +83,8 @@ def run_session(cd, who, prompt, timeout, tag, model, tick=None):
                                    "--output-format", "stream-json", "--verbose", "--max-turns", "5000"], env=env, cred=False, cpus=cpus)
     t0 = time.time()
     with open(pf, "rb") as fin, open(tf, "wb") as fout, open(ef, "wb") as ferr:
-        p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, env=jail.proot_env(), start_new_session=True)
+        p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, env=jail.proot_env(), start_new_session=True,
+                             preexec_fn=lambda: os.nice(19))
         (logs / (tag + ".pid")).write_text(str(p.pid))
         timed, interrupt = False, None
         while True:
@@ -159,12 +160,20 @@ def enh_prompt(cd, C, n):
             ("this tree and the committed version are run on the same seeds, and per instance their mean costs are "
              "compared (after every commit a new set of seeds is used). A " if C["v4"].get("paired") else
              "per instance, the mean cost of this tree over its seeds is compared with the committed version's baseline. A ") +
-            "tree passes at once when the first round of seeds shows an improvement of at least %s standard errors over the "
-            "training set. When the first round shows a lower mean cost but not that clearly, the service measures a second "
-            "round with new seeds by itself, and the tree passes when the mean cost is lower in that round too (%d rounds in "
-            "a row)%s. In both cases: no failed run, and not worse than the original solver. A small real gain therefore "
-            "passes, and a single lucky round does not." % (
-                C["v4"].get("t_accept", 1.7), int(C["v4"].get("rounds", 2)),
+            "tree passes through any one of three routes. (1) Quality over the whole set: a paired mean cost improvement "
+            "of at least %s standard errors. (2) One exact size: a paired improvement of at least %s standard errors on at "
+            "least %d instance-seed pairs, while no size is worse by %s standard errors and the whole set is not worse. "
+            "(3) Speed: with valid streaming progress on both sides, it reaches the committed version's final cost earlier "
+            "— mean lead of at least %s%% of T(n), t >= %s, the target reached in at least %s%% of paired runs, and mean "
+            "cost no more than %s%% worse (t <= %s). When the first round shows a lower mean cost but is not conclusive, "
+            "the service measures a second round with new seeds by itself, and the tree passes when the mean cost is lower "
+            "in that round too (%d rounds in a row%s). In every route: no failed run, and not worse than the original "
+            "solver. A small real gain therefore passes, and a single lucky round does not." % (
+                C["v4"].get("t_accept", 1.7), C["v4"].get("t_band", 2.0), int(C["v4"].get("min_size_pairs", 4)),
+                C["v4"].get("t_harm", 1.5),
+                float(C["v4"].get("speed_min_lead", 0.02)) * 100, C["v4"].get("t_speed", 1.7),
+                float(C["v4"].get("speed_min_hit", 0.8)) * 100, float(C["v4"].get("q_speed_tol", 0.02)) * 100,
+                C["v4"].get("q_speed_t", 1.0), int(C["v4"].get("rounds", 2)),
                 (" and the improvement over the seeds of all rounds together is at least %s standard errors" % C["v4"]["t_second"])
                 if float(C["v4"].get("t_second", 0) or 0) > 0 else ""))
         kw["retest_time_text"] = ""

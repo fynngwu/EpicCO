@@ -59,7 +59,74 @@ def mixed(rng, n):
     return pts
 
 
-FAMILIES = {"uniform": uniform, "cluster": clustered, "grid": grid, "mixed": mixed}
+
+def multiscale(rng, n):
+    """Hierarchical clusters: a few super-clusters, each with several tight sub-clusters.
+
+    The varying density and scale create local optima at more than one length scale, which a
+    single-scale clustered instance does not.  Parameters are fixed per instance (not selected
+    by LKH performance)."""
+    S = rng.choice((3, 4, 5))
+    supers = [(rng.uniform(120, 880), rng.uniform(120, 880)) for _ in range(S)]
+    subs = []
+    for sx, sy in supers:
+        C = rng.randint(4, 8)
+        spread = rng.uniform(45, 95)
+        for _ in range(C):
+            cx = min(980, max(20, rng.gauss(sx, spread)))
+            cy = min(980, max(20, rng.gauss(sy, spread)))
+            sigma = rng.uniform(5.0, 22.0)
+            subs.append((cx, cy, sigma))
+    pts = []
+    while len(pts) < n:
+        cx, cy, sigma = rng.choice(subs)
+        x = int(round(rng.gauss(cx, sigma)))
+        y = int(round(rng.gauss(cy, sigma)))
+        pts.append((min(1000, max(0, x)), min(1000, max(0, y))))
+    return pts
+
+
+def anisotropic(rng, n):
+    """Elongated, rotated clusters: direction-dependent distance structure."""
+    C = max(4, min(12, n // 60))
+    centers = [(rng.uniform(80, 920), rng.uniform(80, 920)) for _ in range(C)]
+    clusters = []
+    for cx, cy in centers:
+        theta = rng.uniform(0.0, math.pi)
+        aspect = rng.uniform(3.0, 8.0)
+        sigma = rng.uniform(8.0, 28.0)
+        clusters.append((cx, cy, theta, aspect, sigma))
+    pts = []
+    while len(pts) < n:
+        cx, cy, theta, aspect, sigma = rng.choice(clusters)
+        u = rng.gauss(0.0, sigma * aspect)
+        v = rng.gauss(0.0, sigma)
+        x = int(round(cx + u * math.cos(theta) - v * math.sin(theta)))
+        y = int(round(cy + u * math.sin(theta) + v * math.cos(theta)))
+        pts.append((min(1000, max(0, x)), min(1000, max(0, y))))
+    return pts
+
+
+def multiblob(rng, n):
+    """A few well-separated dense blobs: a global routing choice plus local clusters."""
+    B = rng.choice((3, 4, 5))
+    centers = []
+    for i in range(B):
+        ang = 2.0 * math.pi * i / B + rng.uniform(-0.25, 0.25)
+        rad = rng.uniform(0.30, 0.42) * 1000.0
+        centers.append((500.0 + rad * math.cos(ang), 500.0 + rad * math.sin(ang)))
+    pts = []
+    while len(pts) < n:
+        cx, cy = rng.choice(centers)
+        sigma = rng.uniform(8.0, 26.0)
+        x = int(round(rng.gauss(cx, sigma)))
+        y = int(round(rng.gauss(cy, sigma)))
+        pts.append((min(1000, max(0, x)), min(1000, max(0, y))))
+    return pts
+
+
+FAMILIES = {"uniform": uniform, "cluster": clustered, "grid": grid, "mixed": mixed,
+            "multiscale": multiscale, "aniso": anisotropic, "multiblob": multiblob}
 
 
 def dedupe(rng, pts):

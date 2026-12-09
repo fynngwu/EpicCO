@@ -1,0 +1,72 @@
+[
+ {
+  "name": "tsp_u100_T1",
+  "n": 100,
+  "family": "uniform",
+  "seed": 30361211,
+  "sha256": "6bb3d726afb50bec039e16a57906341de15d6599a87ad6d970efc22cf55d3ac8"
+ },
+ {
+  "name": "tsp_s100_T1",
+  "n": 100,
+  "family": "multiscale",
+  "seed": 30361612,
+  "sha256": "0bff5a6a19090faa92596ff5ecf8aa384fa33495999cadb58672714659f1ed70"
+ },
+ {
+  "name": "tsp_u200_T1",
+  "n": 200,
+  "family": "uniform",
+  "seed": 30461211,
+  "sha256": "857afd10e323f4ebcddd822159166b08404b8faf1f7d1ebb0d5920564d7c47e8"
+ },
+ {
+  "name": "tsp_s200_T1",
+  "n": 200,
+  "family": "aniso",
+  "seed": 30461712,
+  "sha256": "bccb515fd95d1df05c96c9ecddfb97aba74cc0514d23acc34e2335a24f7af04c"
+ },
+ {
+  "name": "tsp_u500_T1",
+  "n": 500,
+  "family": "uniform",
+  "seed": 30761211,
+  "sha256": "e2fd5fdeeb7f32ea13aadf95352bd6f93d24e0b4775d9d4cb6a1d46f3c4a3477"
+ },
+ {
+  "name": "tsp_s500_T1",
+  "n": 500,
+  "family": "multiblob",
+  "seed": 30761812,
+  "sha256": "e5d2e42b929610a509edf66ff72388c1b62ca649bb16b3f4cc35ee57c003565a"
+ },
+ {
+  "name": "tsp_u800_T1",
+  "n": 800,
+  "family": "uniform",
+  "seed": 31061211,
+  "sha256": "823e8f30de5f512f11c29e26432acb148273e50a79bc462e1d11a4528972552a"
+ },
+ {
+  "name": "tsp_s800_T1",
+  "n": 800,
+  "family": "multiscale",
+  "seed": 31061612,
+  "sha256": "51cc662a2442aebc93e607b8ebd7934811d9aaeb1e07f9a4dcab662ab343845d"
+ },
+ {
+  "name": "tsp_u1000_T1",
+  "n": 1000,
+  "family": "uniform",
+  "seed": 31261211,
+  "sha256": "0e896b55be0e0692c9ef5207efd5aff20eb81b723f0e059ad90dc3dc2b5fcd4d"
+ },
+ {
+  "name": "tsp_s1000_T1",
+  "n": 1000,
+  "family": "aniso",
+  "seed": 31261712,
+  "sha256": "ab959064af56d562335788b73bb12ee65dc837884ea58aaba66d1386f5c8e0e3"
+ }
+]

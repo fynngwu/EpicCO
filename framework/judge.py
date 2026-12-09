@@ -26,6 +26,7 @@ from pathlib import Path
 FW = Path(__file__).resolve().parent
 sys.path.insert(0, str(FW))
 import jail          # noqa: E402
+import executor      # noqa: E402
 import poolclient    # noqa: E402
 
 SKIP_DIRS = {"build", "bin", "obj", "target", "__pycache__", ".git"}
@@ -153,6 +154,20 @@ class Judge:
     def tl(self, n):
         return self.P.time_limit(n) * float(self.C.get("time_scale", 1.0))
 
+    @property
+    def time_tol(self):
+        """Measured process/scheduler overhead allowed on top of T(n); never search time.
+
+        The solver receives T(n) and the pool kills it at T(n)+time_grace.  A run whose wall clock
+        exceeds T(n)+0.5 s is a failure, so a solver cannot buy extra search by overshooting.
+        """
+        return float(self.C.get("time_tol", 0.5))
+
+    @property
+    def time_grace(self):
+        """Kill grace for a solver that ignores its deadline; the judge still fails it at time_tol."""
+        return float(self.C.get("time_grace", 3.0))
+
     # ── persistence ──────────────────────────────────────────────────────────
     def save(self):
         with self.lock:
@@ -198,27 +213,29 @@ class Judge:
                 return h, str(b / "bin"), None
             if (b / "FAIL").exists():
                 return h, None, (b / "FAIL").read_text()
-            copy_tree(tree, b / "src")
-            (b / "bin").mkdir(parents=True, exist_ok=True)
-            bad = (self.P.locked_violation(b / "src") if hasattr(self.P, "locked_violation") else None)
+
+        def check(src):
+            bad = (self.P.locked_violation(src) if hasattr(self.P, "locked_violation") else None)
             if not bad and self.res_cpus == 1:
-                bad = single_core_violation(b / "src", getattr(self.P, "LOCKED", None), getattr(self.P, "SCAN_ALLOW", None))
-            if bad:
-                (b / "FAIL").write_text(bad)
-                return h, None, bad
-        env = dict(os.environ)
-        env["PATH"] = self.toolbin + ":" + env.get("PATH", "")
-        try:
-            r = subprocess.run(["bash", "-c", self.P.BUILD, "build", str(b / "bin")], cwd=str(b / "src"), env=env,
-                               capture_output=True, text=True, timeout=900)
-            out, rc = (r.stdout + r.stderr)[-6000:], r.returncode
-        except subprocess.TimeoutExpired:
-            out, rc = "build timed out", 1
-        if rc != 0:
+                bad = single_core_violation(src, getattr(self.P, "LOCKED", None), getattr(self.P, "SCAN_ALLOW", None))
+            return bad
+
+        bt0 = time.monotonic()
+        solver, out = executor.build_tree(self.P, tree, b, toolbin=self.toolbin, timeout=900, check=check)
+        if solver is None:
             (b / "FAIL").write_text(out)
             return h, None, out
-        (b / "OK").write_text(out)
+        try:
+            (b / "time.json").write_text(json.dumps({"seconds": round(time.monotonic() - bt0, 3)}))
+        except OSError:
+            pass
         return h, str(b / "bin"), None
+
+    def build_seconds(self, h):
+        try:
+            return float(json.loads((self.priv / "builds" / h / "time.json").read_text())["seconds"])
+        except Exception:
+            return None
 
     def items(self, suite, seeds=None):
         """[(key, name, path, T, seed, opts, group)]  group: 'train' or 'fresh'."""
@@ -245,12 +262,23 @@ class Judge:
         od = self.priv / "evals" / tag
         od.mkdir(parents=True, exist_ok=True)
         jobs, meta = [], []
+        # The strict end-to-end budget and the narrow kill grace belong to the TSP protocol; other
+        # problems keep their historical slack and timeout exactly as before.
+        strict = getattr(self.P, "PROGRESS_REQUIRED", False)
         for h, bindir, it in plan:
             key, name, path, T, seed, opts, grp = it
+            tol = self.time_tol if strict else 5.0 + 0.03 * T + self.io_slack(path)
+            timeout = T + self.time_grace if strict else T + 120 + self.io_slack(path)
             sol = od / ("%s__%s.sol" % (h[:8], key))
             log = od / ("%s__%s.log" % (h[:8], key))
+            # A stale solution from an earlier run must never be able to pass a failed or crashed run.
+            for stale in (sol, Path(str(sol) + ".PG.csv")):
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
             job = {"cmd": self.P.run_cmd(bindir, path, str(sol), T, seed, opts), "cwd": str(od),
-                   "timeout": T + 120 + self.io_slack(path), "stdout": str(log)}
+                   "timeout": timeout, "stdout": str(log), "submitted": time.monotonic()}
             # A problem plugin may ask for an extra resource, e.g. {"gpu": 1}: the pool then starts the
             # run only when a GPU is free and gives it CUDA_VISIBLE_DEVICES.  Nothing changes for plugins
             # that do not define job_opts (all CPU problems).
@@ -270,28 +298,27 @@ class Judge:
         out, by_h = {}, {}
         for (h, it, sol, log), r in zip(meta, res):
             key, name, path, T, seed, opts, grp = it
-            v = self.P.verify(path, str(sol), opts)
-            slack = 5.0 + 0.03 * T + self.io_slack(path)
-            ok = bool(v["ok"]) and not r["timed_out"] and r["elapsed"] <= T + slack
-            msg = v.get("msg", "")
-            if v["ok"] and not ok:
-                msg = "time limit exceeded (%.1fs > %.1fs)" % (r["elapsed"], T)
+            rc = r.get("rc")
+            timed_out = bool(r.get("timed_out"))
+            elapsed = float(r.get("elapsed") or 0.0)
             cpu = r.get("cpu_s")
             budget = max(1, int(r.get("cpu_limit") or self.res_cpus))
-            # Keep the historical strict single-core rule for one-core tasks; a declared multi-core task is
-            # allowed to use its N cores (with a little scheduling slack).
-            if ok and cpu is not None:
-                if budget > 1:
-                    if cpu > 1.15 * budget * r["elapsed"] + 2.0:
-                        ok, msg = False, "used more CPU time than its %d-core budget (CPU time %.1fs in %.1fs of wall clock)" % (
-                            budget, cpu, r["elapsed"])
-                elif cpu > 1.03 * r["elapsed"] + 2.0:
-                    ok, msg = False, "used more than one core (CPU time %.1fs in %.1fs of wall clock)" % (cpu, r["elapsed"])
-            rec = {"key": key, "name": name, "grp": grp, "seed": seed, "T": T, "elapsed": round(r["elapsed"], 2), "cpu_s": cpu,
-                   "cpus": budget, "gpu": r.get("gpu"),
+            tol = self.time_tol if strict else 5.0 + 0.03 * T + self.io_slack(path)
+            a = executor.assess(self.P, path, str(sol), T, rc=rc, timed_out=timed_out, elapsed=elapsed,
+                                error=r.get("error"), tol=tol, cpu_s=cpu, cpus=budget,
+                                gpu=self.res_gpu, opts=opts, rc_strict=strict)
+            ok, msg, cost = a["ok"], a["msg"], a["cost"]
+            rec = {"key": key, "name": name, "grp": grp, "seed": seed, "T": T, "elapsed": a["elapsed"],
+                   "wait_s": round(float(r.get("wait_s") or 0.0), 3),
+                   "cpu_s": cpu, "cpus": budget, "gpu": r.get("gpu"),
                    "gpu_util_max": r.get("gpu_util_max"), "gpu_util_mean": r.get("gpu_util_mean"),
                    "gpu_mem_max": r.get("gpu_mem_max"),
-                   "rc": r["rc"], "ok": ok, "cost": v["cost"] if ok else None, "msg": msg, "log": str(log), "sol": str(sol)}
+                   "rc": rc, "timed_out": timed_out, "ok": ok, "cost": cost,
+                   "msg": msg, "log": str(log), "sol": str(sol),
+                   "progress_ok": a["progress_ok"], "progress_points": a["progress_points"],
+                   "progress_first_t": a["progress_first_t"], "progress_last_t": a["progress_last_t"],
+                   "progress_streaming": a["progress_streaming"], "progress_msg": a["progress_msg"],
+                   "progress": a["progress"]}
             out[(h, key)] = rec
             by_h.setdefault(h, []).append(rec)
             if ok and grp == "train" and self.C.get("dynamic_ref"):
@@ -306,6 +333,10 @@ class Judge:
             self.cache_put(h, recs)
         self.save()
         return out
+
+    def progress_check(self, sol_path, verified):
+        """Validate anytime progress; see executor.progress_check, the one implementation."""
+        return executor.progress_check(sol_path, verified)
 
     def io_slack(self, path):
         """Seconds a run may take on top of the time limit for reading the instance (plugin hook io_slack(path); 0 for
@@ -406,7 +437,7 @@ class Judge:
         with self.lock:
             self.st["evals"] += 1
             eid = self.st["evals"]
-        t0 = time.time()
+        t0 = time.monotonic()
         nruns = 0
         while True:
             its = self.items(suite, seeds)
@@ -425,7 +456,7 @@ class Judge:
                 break
             seeds.append(max(seeds) + 1)
         mc, mk = self.metrics(its, cc), self.metrics(its, kc)
-        txt = self.summary(eid, suite, h, ch, its, cc, kc, mc, mk, time.time() - t0, ps)
+        txt = self.summary(eid, suite, h, ch, its, cc, kc, mc, mk, time.monotonic() - t0, ps)
         rd = self.W / "runs" / ("eval_%03d" % eid)
         (rd / "logs").mkdir(parents=True, exist_ok=True)
         (rd / "summary.md").write_text(txt)
@@ -449,7 +480,7 @@ class Judge:
         g_full = self.gate(mc, mk, h, ch, m0, ps=ps)
         g_train = self.gate(mc, mk, h, ch, None, use_fresh=False, ps=ps)
         self.ledger({"type": "eval", "id": eid, "suite": suite, "hash": h, "committed": self.st["version"], "m": mc,
-                     "mk": mk, "m0": m0, "note": note, "runs": nruns, "wall": time.time() - t0, "seeds": seeds, "paired": ps,
+                     "mk": mk, "m0": m0, "note": note, "runs": nruns, "wall": time.monotonic() - t0, "seeds": seeds, "paired": ps,
                      "gate": g_full[0], "gate_why": g_full[1], "gate_benchmark_only": g_train[0]})
         return 0, txt
 
@@ -779,6 +810,141 @@ class Judge:
                       "cseeds": min(c for _, c, _ in v), "bseeds": min(k for _, _, k in v)}
         return out
 
+    def v4_size_stats(self, names, cc, kc, cseeds, kseeds):
+        """Per exact size (n), tree cc against kc using every (instance, seed) pair.
+
+        With the 10-instance dev set a quartile band holds only 2-4 instances; a size-level test
+        on the paired runs is what lets a tree that improves only some sizes pass without lowering
+        the t threshold.  The whole-set test in v4_diff remains the primary gate.
+        """
+        size = {t[0]: t[2] for t in self.train}
+        by = {}
+        for nm in names:
+            if nm not in size:
+                continue
+            for i, s in enumerate(cseeds):
+                ks = kseeds[i] if i < len(kseeds) else kseeds[-1]
+                a, b = cc.get("train__%s__s%d" % (nm, s)), kc.get("train__%s__s%d" % (nm, ks))
+                if a and b and a.get("ok") and b.get("ok") and b["cost"]:
+                    by.setdefault(size[nm], []).append(reldiff(a["cost"], b["cost"]))
+        out = {}
+        for n, x in sorted(by.items()):
+            k = len(x)
+            m = sum(x) / k
+            se = (sum((v - m) ** 2 for v in x) / (k - 1)) ** 0.5 / k ** 0.5 if k > 1 else 0.0
+            out[n] = {"n": k, "mean": m, "se": se, "t": (m / se) if se > 0 else (999.0 if m < 0 else (0.0 if m == 0 else -999.0)),
+                      "wins": sum(v < -1e-12 for v in x), "losses": sum(v > 1e-12 for v in x)}
+        return out
+
+    def size_pass(self, sz, ps):
+        """One exact size improves by t_band standard errors, none gets worse by t_harm, whole set not worse."""
+        V = self.C["v4"]
+        tb, th = float(V.get("t_band", 2.0)), float(V.get("t_harm", 1.5))
+        min_pairs = int(V.get("min_size_pairs", 4))
+        if not sz or not V.get("size_bands", True):
+            return False, "no size result"
+        good = [n for n, e in sz.items() if e["n"] >= min_pairs and e["mean"] < 0 and e["t"] <= -tb]
+        bad = [n for n, e in sz.items() if e["n"] >= min_pairs and e["mean"] > 0 and e["t"] >= th]
+        if good and not bad and ps is not None and ps["t"] <= 0.5:
+            return True, ""
+        best = min(sz.items(), key=lambda kv: kv[1]["t"])
+        return False, ("one size must improve by at least %.1f standard errors while no size gets worse by %.1f "
+                       "(best size now: n=%s, mean %+.4f%%, t %+.2f%s)" % (
+                           tb, th, best[0], best[1]["mean"], best[1]["t"],
+                           ("; worse: " + ", ".join("n=%s" % n for n in bad)) if bad else ""))
+
+    @staticmethod
+    def _time_to_target(rec, target):
+        for t, c in rec.get("progress") or []:
+            if c <= target + 1e-9:
+                return float(t)
+        return None
+
+    def v4_speed(self, names, cc, cseeds, kc, kseeds):
+        """Paired time-to-target: how much earlier the candidate reaches the committed run's final cost.
+
+        Every pair needs valid, streaming, best-so-far progress on BOTH sides; a non-streaming or
+        fabricated curve is not comparable and is skipped.  The lead is relative to the instance's
+        budget T(n), so sizes are comparable.  A candidate that never reaches the target gets a
+        lead of -T (it is slower, not missing data).  Positive = candidate is faster.
+        """
+        size = {t[0]: t[2] for t in self.train}
+        rows = []
+        for nm in names:
+            if nm not in size:
+                continue
+            for i, s in enumerate(cseeds):
+                ks = kseeds[i] if i < len(kseeds) else kseeds[-1]
+                a = cc.get("train__%s__s%d" % (nm, s))
+                b = kc.get("train__%s__s%d" % (nm, ks))
+                if not a or not b or not a.get("ok") or not b.get("ok"):
+                    continue
+                if not (a.get("progress_ok") and b.get("progress_ok")
+                        and a.get("progress_streaming") and b.get("progress_streaming")):
+                    continue
+                target = b["cost"]
+                tk = self._time_to_target(b, target)
+                if tk is None:
+                    continue
+                tc = self._time_to_target(a, target)
+                T = max(1.0, float(a.get("T") or b.get("T") or 1.0))
+                hit = tc is not None
+                lead = (tk - tc) if hit else -T
+                rows.append((nm, size[nm], lead / T, hit))
+        if not rows:
+            return None
+        x = [r[2] for r in rows]
+        n = len(x)
+        m = sum(x) / n
+        se = (sum((v - m) ** 2 for v in x) / (n - 1)) ** 0.5 / n ** 0.5 if n > 1 else 0.0
+        t = (m / se) if se > 0 else (999.0 if m > 0 else (0.0 if m == 0 else -999.0))
+        by = {}
+        for _, nsz, v, hit in rows:
+            by.setdefault(nsz, []).append((v, hit))
+        sizes = {}
+        for nsz, vals in sorted(by.items()):
+            k = len(vals)
+            mm = sum(v for v, _ in vals) / k
+            ss = (sum((v - mm) ** 2 for v, _ in vals) / (k - 1)) ** 0.5 / k ** 0.5 if k > 1 else 0.0
+            sizes[nsz] = {"n": k, "mean": mm, "se": ss,
+                          "t": (mm / ss) if ss > 0 else (999.0 if mm > 0 else (0.0 if mm == 0 else -999.0)),
+                          "hits": sum(1 for _, h in vals if h)}
+        return {"n": n, "inst": len(set(r[0] for r in rows)), "mean": m, "se": se, "t": t,
+                "hits": sum(1 for r in rows if r[3]), "hit_rate": sum(1 for r in rows if r[3]) / n,
+                "wins": sum(v > 0.01 for v in x), "losses": sum(v < -0.01 for v in x),
+                "sizes": sizes}
+
+    def speed_pass(self, sp, ps):
+        """Quality must not degrade meaningfully; then a significant, sizable earlier time-to-target."""
+        V = self.C["v4"]
+        if not sp or not V.get("speed_gate", True):
+            return False, "no speed result"
+        if ps is None:
+            return False, "no quality measurement for the speed gate"
+        q_tol = float(V.get("q_speed_tol", 0.02))
+        q_t = float(V.get("q_speed_t", 1.0))
+        if ps["mean"] > q_tol or (ps["se"] > 0 and ps["t"] > q_t):
+            return False, ("quality would degrade by %+.4f%% (t %+.2f), so a speed gain cannot be accepted" % (
+                ps["mean"], ps["t"]))
+        min_n = int(V.get("min_inst", 8))
+        min_inst = int(V.get("min_speed_instances", 8))
+        ts = float(V.get("t_speed", 1.7))
+        min_lead = float(V.get("speed_min_lead", 0.02))
+        min_hit = float(V.get("speed_min_hit", 0.8))
+        if sp["n"] >= min_n and sp["inst"] >= min_inst and sp["mean"] >= min_lead and sp["t"] >= ts \
+                and sp["hit_rate"] >= min_hit:
+            return True, ""
+        tb, th = float(V.get("t_band", 2.0)), float(V.get("t_harm", 1.5))
+        min_pairs = int(V.get("min_size_pairs", 4))
+        good = [n for n, e in sp["sizes"].items()
+                if e["n"] >= min_pairs and e["mean"] >= min_lead and e["t"] >= tb and e["hits"] / e["n"] >= min_hit]
+        bad = [n for n, e in sp["sizes"].items() if e["n"] >= min_pairs and e["mean"] < 0 and e["t"] >= th]
+        if good and not bad and ps["t"] <= 0.5:
+            return True, ""
+        return False, ("time-to-target: need a lead of at least %.1f%% of the budget at t >= %.1f over %d pairs "
+                       "(now mean %+.2f%%, t %+.2f, %d/%d reached, %d instances; or one size with t >= %.1f)" % (
+                           min_lead * 100, ts, min_n, sp["mean"] * 100, sp["t"], sp["hits"], sp["n"], sp["inst"], tb))
+
     def band_pass(self, pb, ps):
         V = self.C["v4"]
         tb, th = float(V.get("t_band", 2.0)), float(V.get("t_harm", 1.5))
@@ -819,7 +985,7 @@ class Judge:
         with self.lock:
             self.st["evals"] += 1
             eid = self.st["evals"]
-        t0, tag = time.time(), "eval_%03d" % eid
+        t0, tag = time.monotonic(), "eval_%03d" % eid
         if po:                             # own seeds: the block's baseline is not needed for a probe
             ch, cb, _ = self.committed_build()
         else:
@@ -836,7 +1002,7 @@ class Judge:
         if plan:
             self.run_items(plan, tag)
         cc, kc = self.cache(h), self.cache(ch)
-        wall = time.time() - t0
+        wall = time.monotonic() - t0
         its = self.v4_items(names, seeds)
         mc = self.metrics(its, cc)
         mean = lambda v: (sum(v) / len(v)) if v else None   # noqa: E731
@@ -923,8 +1089,16 @@ class Judge:
             out.append(p["mean"] if p else None)
         return out
 
-    def gate4(self, h, ch, mc, ps, ps0, pb=None, rm=None):
-        ta = float(self.C["v4"].get("t_accept", 2.33))
+    def gate4(self, h, ch, mc, ps, ps0, pb=None, rm=None, sp=None, sz=None):
+        """Accept a real improvement: better quality at the same budget, or the same quality earlier.
+
+        Quality remains the primary gate (paired t over the whole set, the mature decrease2 rule, or a
+        size-level improvement).  A speed candidate passes only when its quality does not degrade
+        meaningfully and its paired time-to-target lead is both statistically significant and sizable.
+        Thresholds are configuration values, never lowered here.
+        """
+        V = self.C["v4"]
+        ta = float(V.get("t_accept", 2.33))
         if h == ch:
             return False, "this tree is identical to the committed version"
         if mc["fails"]:
@@ -934,28 +1108,59 @@ class Judge:
         if ps0 and ps0["mean"] > 0 and ps0["t"] > 1.0:
             return False, ("on the current training set this tree is worse than the ORIGINAL solver (mean cost difference "
                            "%+.4f%%, t = %+.2f)" % (ps0["mean"], ps0["t"]))
-        if self.C["v4"].get("rule") == "decrease2":
-            need = int(self.C["v4"].get("rounds", 2))
+        quality_why = ""
+        if V.get("rule") == "decrease2":
+            need = int(V.get("rounds", 2))
             rm = rm or []
             if ps["mean"] < 0 and ps["t"] <= -ta:           # clear enough: no further round needed
-                return True, ""
+                return True, "quality (whole set)"
             # second gate: lower in every round AND, over all the seeds together, at least t_second standard errors
             # (11-12: "lower in two rounds" alone let changes with t = -0.58 / -0.48 through; the threshold is 0.6)
-            t2 = float(self.C["v4"].get("t_second", 0.0))
+            t2 = float(V.get("t_second", 0.0))
             if len(rm) >= need and all(m is not None and m < 0 for m in rm) and ps["mean"] < 0 and ps["t"] <= -t2:
-                return True, ""
-            return False, ("either an improvement of at least %.1f standard errors (now t = %+.2f), or a mean cost lower than "
+                return True, "quality (decrease2)"
+            quality_why = ("either an improvement of at least %.1f standard errors (now t = %+.2f), or a mean cost lower than "
                            "the committed version's in each of %d consecutive rounds of seeds (rounds measured: %s)%s" % (
                                ta, ps["t"], need, ", ".join("%+.4f%%" % m for m in rm if m is not None) or "none",
                                (" together with an improvement of at least %.1f standard errors over all those seeds" % t2) if t2 > 0 else ""))
-        if ps["mean"] < 0 and ps["t"] <= -ta:
-            return True, ""
-        okb, whyb = self.band_pass(pb, ps)
-        if okb:
-            return True, ""
-        return False, ("the comparison with the committed version must show an improvement of at least %.2f standard "
-                       "errors on the whole set (now: mean cost difference %+.4f%%, standard error %.4f, t = %+.2f, seeds %s)%s" % (
-                           ta, ps["mean"], ps["se"], ps["t"], ps["seeds"], ("; or else " + whyb) if pb else ""))
+        else:
+            if ps["mean"] < 0 and ps["t"] <= -ta:
+                return True, "quality (whole set)"
+            okb, whyb = self.band_pass(pb, ps)
+            if okb:
+                return True, "quality (size band)"
+            quality_why = whyb
+        if V.get("size_bands", False):
+            okz, whyz = self.size_pass(sz, ps)
+            if okz:
+                return True, "quality (size)"
+            quality_why += ("; " if quality_why else "") + whyz
+        oks, whys = self.speed_pass(sp, ps)
+        if oks:
+            return True, "speed (time-to-target)"
+        if not V.get("speed_gate", True):
+            whys = "speed gate disabled"
+        return False, (quality_why + ("; " if quality_why else "") + whys)
+
+    def retain_promising(self, h, bindir, eid, ps, sp, why):
+        """Keep a near-miss tree so a single global gate failure does not discard all research progress.
+
+        The tree is copied out of the agent's workspace into priv/promising/<hash>/src (not committed,
+        not visible to the agents) with its measurements; the finalizer can re-evaluate these candidates
+        on the independent test set.  This never changes the gate decision.
+        """
+        d = self.priv / "promising" / h
+        try:
+            if not (d / "src").exists():
+                copy_tree(self.W / "src", d / "src")
+            meta = {"hash": h, "eval": eid, "version": self.st.get("version"), "time": time.time(),
+                    "quality": ps, "speed": sp, "gate_why": why}
+            tmp = d / "meta.json.tmp"
+            tmp.write_text(json.dumps(meta, indent=1))
+            os.replace(tmp, d / "meta.json")
+            self.ledger({"type": "promising", "hash": h, "eval": eid, "quality": ps, "speed": sp, "why": why})
+        except OSError:
+            pass
 
     def do_eval4(self, suite, note):
         V = self.C["v4"]
@@ -967,10 +1172,11 @@ class Judge:
         h, bindir, err = self.build(self.W / "src")
         if err:
             return 1, "BUILD FAILED\n" + err
+        build_s = self.build_seconds(h)
         with self.lock:
             self.st["evals"] += 1
             eid = self.st["evals"]
-        t0, tag = time.time(), "eval_%03d" % eid
+        t0, tag = time.monotonic(), "eval_%03d" % eid
         moved = False
         if suite == "full" and self.paired and V.get("fresh_after_fail") and self.st.get("block_spent"):
             # fresh_after_fail (11-15): a complete evaluation on the current seeds did not pass -> those seeds are used
@@ -1007,10 +1213,14 @@ class Judge:
         names, stopped = scr, None
         if suite == "full":
             ps_s = self.v4_diff(scr, cc, seeds, kc, self.kseeds(seeds, bs))
+            sp_s = self.v4_speed(scr, cc, seeds, kc, self.kseeds(seeds, bs)) if h != ch else None
+            sz_s = self.v4_size_stats(scr, cc, kc, seeds, self.kseeds(seeds, bs)) if h != ch else {}
             band_hit = self.band_pass(self.v4_bandstats(allnames, cc, kc), {"t": 0.0})[0]   # from earlier measurements of this tree
+            size_hit = self.size_pass(sz_s, ps_s)[0] if (h != ch and V.get("size_bands", False)) else False
+            speed_hit = self.speed_pass(sp_s, ps_s)[0] if h != ch else False
             if h != ch and failed:
                 stopped = "a run failed on the screening subset"
-            elif h != ch and ps_s and ps_s["t"] > ts and not band_hit:
+            elif h != ch and ps_s and ps_s["t"] > ts and not (band_hit or size_hit or speed_hit):
                 stopped = ("on the screening subset (%d instances) this tree is not better than the committed version: mean "
                            "cost difference %+.4f%%, t = %+.2f" % (ps_s["n"], ps_s["mean"], ps_s["t"]))
             else:
@@ -1018,38 +1228,52 @@ class Judge:
                 while True:
                     cc, failed = measure(allnames)
                     ps = self.v4_diff(allnames, cc, seeds, kc, self.kseeds(seeds, bs))
+                    sp = self.v4_speed(allnames, cc, seeds, kc, self.kseeds(seeds, bs)) if h != ch else None
+                    sz = self.v4_size_stats(allnames, cc, kc, seeds, self.kseeds(seeds, bs)) if h != ch else {}
                     # adaptive re-measurement: promising but not yet conclusive -> one more seed, up to max_seeds
                     if h == ch or failed or ps is None or len(seeds) >= max_seeds:
                         break
-                    if V.get("rule") == "decrease2":
-                        if ps["mean"] < 0 and ps["t"] <= -ta:
-                            break
-                        rm_ = self.round_means(allnames, cc, seeds, kc, bs)
-                        if len(rm_) >= int(V.get("rounds", 2)) or not all(m is not None and m < 0 for m in rm_):
-                            break
-                        seeds += [max(seeds) + 1 + q for q in range(int(V.get("cand_step", 1)))]
-                        if self.lazy():                # the committed version on the new round's seeds, now that they are needed
-                            self.v4_baseline(tag, seeds=self.kseeds(seeds, bs))
-                            kc = self.cache(ch)
-                        continue
-                    if not (-ta < ps["t"] <= -tt):
+                    if ps["mean"] < 0 and ps["t"] <= -ta:
+                        break
+                    if sp and sp["mean"] >= float(V.get("speed_min_lead", 0.02)) and sp["t"] >= float(V.get("t_speed", 1.7)) \
+                            and sp["hit_rate"] >= float(V.get("speed_min_hit", 0.8)):
+                        break
+                    if V.get("size_bands", False) and self.size_pass(sz, ps)[0]:
                         break
                     if self.band_pass(self.v4_bandstats(allnames, cc, kc), ps)[0]:
                         break
+                    quality_promising = ps["mean"] < 0 and -ta < ps["t"] <= -tt
+                    speed_promising = bool(sp) and sp["mean"] > 0 and tt <= sp["t"] < float(V.get("t_speed", 1.7)) \
+                        and sp["hit_rate"] >= float(V.get("speed_min_hit", 0.8))
+                    if not (quality_promising or speed_promising):
+                        break
+                    if V.get("rule") == "decrease2" and quality_promising:
+                        rm_ = self.round_means(allnames, cc, seeds, kc, bs)
+                        if len(rm_) >= int(V.get("rounds", 2)) and not all(m is not None and m < 0 for m in rm_):
+                            if not speed_promising:
+                                break
                     seeds += [max(seeds) + 1 + q for q in range(int(V.get("cand_step", 1)))]
-                    if self.lazy():
+                    if self.lazy():                # the committed version on the new round's seeds, now that they are needed
                         self.v4_baseline(tag, seeds=self.kseeds(seeds, bs))
                         kc = self.cache(ch)
+                    continue
         size_ = {t[0]: t[2] for t in self.train}
         ps = self.v4_diff(names, cc, seeds, kc, self.kseeds(seeds, bs))
+        sp = self.v4_speed(names, cc, seeds, kc, self.kseeds(seeds, bs)) if h != ch else None
+        sz = self.v4_size_stats(names, cc, kc, seeds, self.kseeds(seeds, bs)) if h != ch else {}
         ps0 = self.v4_diff(names, cc, seeds, c0, bs0) if ch != h0 else ps
         its, bits = self.v4_items(names, seeds), self.v4_items(names, self.kseeds(seeds, bs) if self.lazy() else bs)
         mc, mk, m0 = self.metrics(its, cc), self.metrics(bits, kc), self.metrics(self.v4_items(names, bs0), c0)
         complete = suite == "full" and not stopped
         pb = self.v4_bandstats(names, cc, kc) if h != ch else {}
         rm = self.round_means(names, cc, seeds, kc, bs) if h != ch else []
-        ok, why = self.gate4(h, ch, mc, ps, ps0, pb, rm) if complete else (False, "not a complete `eval full`")
-        wall = time.time() - t0
+        ok, why = self.gate4(h, ch, mc, ps, ps0, pb, rm, sp, sz) if complete else (False, "not a complete `eval full`")
+        if complete and h != ch and not ok:
+            close = bool((ps and ps["mean"] < 0 and ps["t"] <= -tt)
+                         or (sp and sp["mean"] > 0 and sp["t"] >= tt))
+            if close:
+                self.retain_promising(h, bindir, eid, ps, sp, why)
+        wall = time.monotonic() - t0
         L = ["# eval_%03d  suite=%s  tree=%s  committed=v%d  (%d instances, %d new runs, %.0fs)" % (
             eid, suite, h, self.st["version"], len(names), nruns[0], wall), ""]
         if suite == "screen":
@@ -1089,6 +1313,18 @@ class Judge:
                       "|---|---|---|---|---|---|"]
                 L += ["| %s | %d | %d / %d | %+.4f | %.4f | %+.2f |" % (b, e["n"], e["cseeds"], e["bseeds"], e["mean"], e["se"], e["t"])
                       for b, e in pb.items()]
+            if sz:
+                L += ["", "Per exact size (paired instance-seed differences; positive = this tree is worse):",
+                      "", "| n | pairs | mean cost difference (%) | standard error | t |", "|---|---|---|---|---|"]
+                L += ["| %s | %d | %+.4f | %.4f | %+.2f |" % (n, e["n"], e["mean"], e["se"], e["t"]) for n, e in sz.items()]
+            if sp:
+                L += ["", "Time-to-target against the committed version (positive = this tree reaches the same cost earlier; "
+                      "relative to T(n); only runs with valid streaming progress on both sides): mean lead %+.2f%%, standard "
+                      "error %.2f%%, t = %+.2f, %d/%d runs reached the target on %d instances." % (
+                          sp["mean"] * 100, sp["se"] * 100, sp["t"], sp["hits"], sp["n"], sp["inst"]),
+                      "", "| n | pairs | mean lead (% of T) | standard error | t | reached |", "|---|---|---|---|---|---|"]
+                L += ["| %s | %d | %+.2f | %.2f | %+.2f | %d/%d |" % (
+                    n, e["n"], e["mean"] * 100, e["se"] * 100, e["t"], e["hits"], e["n"]) for n, e in sp["sizes"].items()]
             L += ["", "How to read t: about -1 to +1 is indistinguishable from run-to-run noise; below -2 the improvement is "
                   "very likely real; above +2 the tree is very likely worse. The standard error tells the smallest effect "
                   "this measurement can see (about twice its value)."]
@@ -1162,7 +1398,8 @@ class Judge:
                 self.copy_log(r["log"], rd / "logs" / ("%s_s%d.log" % (name, seed)))
         with self.lock:
             self.st["last_eval"] = {"id": eid, "suite": suite, "hash": h, "m": mc, "mk": mk, "committed_hash": ch,
-                                    "seeds": seeds, "paired": ps, "complete": complete, "gate": bool(ok)}
+                                    "seeds": seeds, "paired": ps, "speed": sp, "sizes": sz,
+                                    "complete": complete, "gate": bool(ok)}
             if spent:
                 self.st["block_spent"] = True
         self.save()
@@ -1170,7 +1407,9 @@ class Judge:
                      "block": self.st.get("block", 0), "block_spent": spent,
                      "m0": m0, "note": note, "runs": nruns[0], "wall": wall, "seeds": seeds, "base_seeds": bs, "paired": ps,
                      "paired_orig": ps0, "n_inst": len(names), "stopped_early": stopped, "gate": ok, "gate_why": why,
-                     "gate_benchmark_only": ok, "bands": pb, "rounds": rm})
+                     "gate_benchmark_only": ok, "bands": pb, "rounds": rm, "speed": sp, "sizes": sz,
+                     "build_s": build_s, "solve_s": round(sum(float(r.get("elapsed") or 0) for r in cc.values()), 2),
+                     "wait_s": round(sum(float(r.get("wait_s") or 0) for r in cc.values()), 2)})
         return 0, txt
 
     def do_commit4(self, note):
@@ -1198,13 +1437,19 @@ class Judge:
             self.run_items(plan, tag, prio=4)
         cc, kc, c0 = self.cache(h), self.cache(ch), self.cache(h0)
         ps = self.v4_diff(names, cc, seeds, kc, self.kseeds(seeds, bs))
+        sp = self.v4_speed(names, cc, seeds, kc, self.kseeds(seeds, bs))
+        sz = self.v4_size_stats(names, cc, kc, seeds, self.kseeds(seeds, bs))
         ps0 = self.v4_diff(names, cc, seeds, c0, bs0) if ch != h0 else ps
         mc, mk = self.metrics(its, cc), self.metrics(self.v4_items(names, self.kseeds(seeds, bs) if self.lazy() else bs), kc)
         pb = self.v4_bandstats(names, cc, kc)
         rm = self.round_means(names, cc, seeds, kc, bs)
-        ok, why = self.gate4(h, ch, mc, ps, ps0, pb, rm)
+        ok, why = self.gate4(h, ch, mc, ps, ps0, pb, rm, sp, sz)
         if not ok:
-            return self.refuse(why, {"hash": h, "m": mc, "mk": mk, "note": note, "paired": ps, "bands": pb})
+            close = bool((ps and ps["mean"] < 0 and ps["t"] <= -float(V.get("t_try", 1.0)))
+                         or (sp and sp["mean"] > 0 and sp["t"] >= float(V.get("t_try", 1.0))))
+            if close:
+                self.retain_promising(h, bindir, le["id"], ps, sp, why)
+            return self.refuse(why, {"hash": h, "m": mc, "mk": mk, "note": note, "paired": ps, "speed": sp, "bands": pb})
         with self.lock:
             self.st["version"] += 1
             v = self.st["version"]

@@ -28,6 +28,7 @@ from pathlib import Path
 FW = Path(__file__).resolve().parent
 sys.path.insert(0, str(FW))
 import problems.tsp as P  # noqa: E402
+import executor  # noqa: E402
 
 ROOT = Path(os.environ.get("SE_ROOT", FW.parent)).resolve()
 CAMPS = [x for x in os.environ.get("SE_FINAL_CAMPS", "lkh_G3,lkh_S5,lkh_S6").split(",") if x]
@@ -76,64 +77,37 @@ def v0_tree(camp):
 
 def build(tree, tag):
     dest = RES / "builds" / tag
-    ok = dest / "bin" / "OK"
-    solver = dest / "bin" / "solver"
-    if ok.exists() and solver.exists():
-        return solver
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(tree, dest / "src")
-    (dest / "bin").mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
-    tb = env.get("SE_TOOLCHAIN_BIN", "")
-    if tb:
-        env["PATH"] = tb + ":" + env.get("PATH", "")
-    log("build %s from %s" % (tag, tree))
-    r = subprocess.run(["bash", "-c", P.BUILD, "build", str(dest / "bin")], cwd=str(dest / "src"),
-                       env=env, capture_output=True, text=True, timeout=1200)
-    if r.returncode != 0 or not solver.exists():
-        raise SystemExit("BUILD FAILED for %s:\n%s" % (tag, (r.stdout + r.stderr)[-3000:]))
-    ok.write_text(r.stdout + r.stderr)
-    return solver
+    solver, out = executor.build_tree(P, tree, dest)
+    if solver is None:
+        raise SystemExit("BUILD FAILED for %s:\n%s" % (tag, out[-3000:]))
+    return Path(solver)
 
 
-def run_one(solver, inst, seed, tag, serial=False):
-    n = P.size(str(inst))
-    T = P.time_limit(n)
-    out = RUNS / tag / inst.stem
-    out.mkdir(parents=True, exist_ok=True)
-    sol = out / ("s%d.tour" % seed)
-    prog = Path(str(sol) + ".PG.csv")
-    if sol.exists():
-        sol.unlink()
-    if prog.exists():
-        prog.unlink()
-    cmd = [str(solver), str(inst), str(sol), "-t", "%.2f" % T, "-seed", str(seed),
-           "-progress", str(prog), "-k", str(K)]
-    if serial:
-        RUN_LOCK.acquire()
-    try:
-        t0 = time.time()
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=T + 120)
-            rc = r.returncode
-        except subprocess.TimeoutExpired:
-            rc = -1
-        el = time.time() - t0
-    finally:
-        if serial:
-            RUN_LOCK.release()
-    v = P.verify(str(inst), str(sol))
-    return {"instance": inst.stem, "size": n, "seed": seed, "cost": v["cost"], "ok": bool(v["ok"]),
-            "msg": v["msg"], "elapsed": round(el, 3), "rc": rc, "progress": str(prog)}
+def run_one(solver, inst, seed, tag, serial=False, gpu=None, cpus=1, cores=None):
+    """One run through the shared executor (same validity rules as judge/probe/eval)."""
+    rec = executor.run_local(P, Path(solver).parent, inst, RUNS / tag / Path(inst).stem, seed,
+                             opts={"k": K}, cpus=cpus, gpu=gpu, cores=cores, tag=tag)
+    rec["progress"] = rec.pop("progress_path")
+    return rec
 
 
-def eval_tree(solver, inst_dir, seeds, tag, serial=False):
+def eval_tree(solver, inst_dir, seeds, tag, serial=False, gpu=None, cpus=1):
+    """Every run gets exactly its declared CPU budget: `cpus` physical cores, pinned, and one
+    exclusive GPU when the island declares one.  A run that needs more than one core is
+    measured alone, so two final-test runs never share the machine."""
     insts = sorted(inst_dir.glob("*.tsp"))
-    jobs = [(s, i) for i in insts for s in seeds]
-    with ThreadPoolExecutor(max_workers=1 if serial else WORKERS) as ex:
-        res = list(ex.map(lambda j: run_one(solver, j[1], j[0], tag, serial), jobs))
-    return res
+    cores = executor.physical_cores()[:max(1, int(cpus))]
+    jobs = []
+    for inst in insts:
+        for s in seeds:
+            jobs.append({"bindir": str(Path(solver).parent), "inst_path": str(inst),
+                         "outdir": str(RUNS / tag / inst.stem), "seed": s,
+                         "opts": {"k": K}, "cpus": cpus, "gpu": gpu, "cores": cores, "tag": tag})
+    workers = 1 if (serial or cpus > 1) else WORKERS
+    rows = executor.run_many(P, jobs, workers, tag=tag)
+    for r in rows:
+        r["progress"] = r.pop("progress_path")
+    return rows
 
 
 def mean(xs):
@@ -362,7 +336,9 @@ def main():
             continue
         st = read_json(ROOT / "camp" / c / "priv" / "state.json", {})
         solver = build(tree, c)
-        score, gaps = (0.0, []) if a.skip_dev else dev_score(eval_tree(solver, DEV, DEV_SEEDS, "dev_" + c), bks)
+        cpus, gpu = camp_res(c)
+        score, gaps = (0.0, []) if a.skip_dev else dev_score(
+            eval_tree(solver, DEV, DEV_SEEDS, "dev_" + c, serial=bool(gpu), gpu=(0 if gpu else None), cpus=cpus), bks)
         islands.append({"camp": c, "version": st.get("version"), "hash": st.get("hash"),
                         "dev_gap_mean_pct": score, "dev_gaps": gaps, "solver": str(solver), "tree": str(tree)})
         log("%s v%s dev mean gap %.4f%%" % (c, st.get("version"), score))
@@ -375,9 +351,10 @@ def main():
     best_solver = Path(best["solver"])
 
     log("test set: best vs original, seeds %s" % TEST_SEEDS)
-    best_gpu = camp_res(best["camp"])[1]
-    rows_best = eval_tree(best_solver, TEST, TEST_SEEDS, "test_best", serial=bool(best_gpu))
-    rows_orig = eval_tree(orig_solver, TEST, TEST_SEEDS, "test_v0")
+    best_cpus, best_gpu = camp_res(best["camp"])
+    rows_best = eval_tree(best_solver, TEST, TEST_SEEDS, "test_best",
+                          serial=bool(best_gpu), gpu=(0 if best_gpu else None), cpus=best_cpus)
+    rows_orig = eval_tree(orig_solver, TEST, TEST_SEEDS, "test_v0", cpus=1)
 
     def index(rows):
         d = {}
@@ -420,8 +397,9 @@ def main():
     if ref:
         try:
             ref_solver = build(Path(ref["tree"]), "refused_%s_%s" % (ref["camp"], ref["hash"]))
+            rc_cpus, rc_gpu = camp_res(ref["camp"])
             ref_rows = eval_tree(ref_solver, TEST, TEST_SEEDS, "test_refused",
-                                 serial=bool(camp_res(ref["camp"])[1]))
+                                 serial=bool(rc_gpu), gpu=(0 if rc_gpu else None), cpus=rc_cpus)
             ref_summary = compare(ref_rows, rows_orig)
             ref_summary.update({"camp": ref["camp"], "hash": ref["hash"],
                                 "dev_t": ref["t"], "dev_mean_diff_pct": ref["mean_pct"]})
@@ -433,7 +411,7 @@ def main():
         "finished": time.strftime("%F %T"),
         "deadline": time.strftime("%F %T", time.localtime(deadline)) if deadline else None,
         "seeds": TEST_SEEDS,
-        "budget_rule": "max(1, min(30, n/200)) s per run",
+        "budget_rule": "T(n) = 0.4*n seconds per run (no cap)",
         "islands": [{k: v for k, v in i.items() if k != "solver"} for i in islands],
         "best": {"camp": best["camp"], "version": best["version"], "hash": best["hash"],
                  "dev_gap_mean_pct": best["dev_gap_mean_pct"]},
@@ -477,7 +455,7 @@ def main():
 
     L = []
     L.append("# LKH-3 TSP 收尾结果（自动生成）\n")
-    L.append("生成时间 %s；测试种子 %s；每实例预算 max(1,min(30,n/200)) 秒。\n" % (
+    L.append("生成时间 %s；测试种子 %s；每实例预算 T(n)=0.4n 秒。\n" % (
         summary["finished"], TEST_SEEDS))
     L.append("最优 island：%s，版本 v%s，dev 集平均差距 %.4f%%。\n" % (
         best["camp"], best["version"], best["dev_gap_mean_pct"]))

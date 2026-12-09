@@ -14,8 +14,8 @@
 
 namespace {
 
-inline int dround(float dx, float dy) {
-    return (int)(std::sqrt(dx * dx + dy * dy) + 0.5f);
+inline int dround(double dx, double dy) {
+    return (int)(std::sqrt(dx * dx + dy * dy) + 0.5);
 }
 
 struct Timer {
@@ -244,8 +244,9 @@ void build_candidates(const Instance &inst, int k, std::vector<int> &cand, std::
             int w = 0;
             for (int j = 0; j < n && w < k; j++) {
                 if (row[j].second == i) continue;
-                cand[(size_t)i * k + w] = row[j].second;
-                candd[(size_t)i * k + w] = (int)(std::sqrt(row[j].first) + 0.5f);
+                int jj = row[j].second;
+                cand[(size_t)i * k + w] = jj;
+                candd[(size_t)i * k + w] = dround(inst.x[i] - inst.x[jj], inst.y[i] - inst.y[jj]);
                 w++;
             }
         }
@@ -296,8 +297,9 @@ void build_candidates(const Instance &inst, int k, std::vector<int> &cand, std::
         int take = std::min((int)got.size(), k);
         std::partial_sort(got.begin(), got.begin() + take, got.end());
         for (int w = 0; w < take; w++) {
-            cand[(size_t)i * k + w] = got[w].second;
-            candd[(size_t)i * k + w] = (int)(std::sqrt(got[w].first) + 0.5f);
+            int j = got[w].second;
+            cand[(size_t)i * k + w] = j;
+            candd[(size_t)i * k + w] = dround(inst.x[i] - inst.x[j], inst.y[i] - inst.y[j]);
         }
     }
 }
@@ -382,6 +384,8 @@ long long solve_cpu(const Instance &inst, const std::vector<int> &cand, const st
     nearest_tour(inst, cand, (int)(rng % (uint64_t)n), base);
     long long best_cost = (long long)4e18;
     best.clear();
+    std::ofstream prog;
+    if (!prm.progress.empty()) prog.open(prm.progress, std::ios::trunc);
     Timer global;
     for (int s = 0; s < starts; s++) {
         double left = prm.time_limit - global.elapsed();
@@ -398,7 +402,12 @@ long long solve_cpu(const Instance &inst, const std::vector<int> &cand, const st
         long long c = cost_of(inst, S.t);
         if (c < best_cost) { best_cost = c; best = S.t; }
         rng = S.rng;
+        if (prog && best_cost < (long long)4e18) {
+            prog << (prm.elapsed_offset + global.elapsed()) << ";" << best_cost << ";" << best_cost << "\n";
+            prog.flush();
+        }
     }
+    if (prog) prog.close();
     if (best.empty()) {
         best = base;
         best_cost = tour_cost(inst, best);
@@ -459,6 +468,7 @@ int main(int argc, char **argv) {
     double left = prm.time_limit - total.elapsed();
     Params run_prm = prm;
     run_prm.time_limit = left;
+    run_prm.elapsed_offset = total.elapsed();
     std::vector<int> best;
     long long cost = 0;
     if (left <= 0.02) {
@@ -483,6 +493,10 @@ int main(int argc, char **argv) {
         cost = tour_cost(inst, best);
     }
     write_tour(sol_path.c_str(), best, cost);
+    if (!prm.progress.empty()) {
+        std::ofstream pf(prm.progress, std::ios::app);
+        if (pf) pf << total.elapsed() << ";" << cost << ";" << cost << "\n";
+    }
     std::fprintf(stderr, "n=%d cost=%lld time=%.2fs backend=%s\n", inst.n, cost, total.elapsed(),
                  prm.cpu ? "cpu" : "gpu");
     return 0;

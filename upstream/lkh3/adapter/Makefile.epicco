@@ -3,7 +3,7 @@
 CC ?= cc
 OUT ?= solver
 IDIR = INCLUDE
-CFLAGS = -O3 -std=gnu99 -I$(IDIR) -DTWO_LEVEL_TREE -DNDEBUG -w
+CFLAGS = -O3 -std=gnu99 -I$(IDIR) -DTWO_LEVEL_TREE -DNDEBUG -w -pthread
 
 SRCS = $(filter-out LKHmain.c epicco_cli.c,$(wildcard *.c))
 OBJS = $(SRCS:.c=.o) LKHmain_epicco.o epicco_cli.o
@@ -11,7 +11,7 @@ OBJS = $(SRCS:.c=.o) LKHmain_epicco.o epicco_cli.o
 all: $(OUT)
 
 $(OUT): $(OBJS)
-	$(CC) -o $(OUT) $(OBJS) -lm
+	$(CC) -o $(OUT) $(OBJS) -lm -pthread
 
 LKHmain_epicco.o: LKHmain.c
 	$(CC) $(CFLAGS) -Dmain=LKH_main -c -o $@ $<

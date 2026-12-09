@@ -20,7 +20,7 @@ def run_jobs(pool_root, jobs, prio=5, poll=0.3, on_wait=None, tag=None):
         ids.append(jid)
     res = [None] * len(ids)
     left = set(range(len(ids)))
-    t0 = time.time()
+    t0 = time.monotonic()
     while left:
         for i in list(left):
             f = d / (ids[i] + ".json")
@@ -36,7 +36,7 @@ def run_jobs(pool_root, jobs, prio=5, poll=0.3, on_wait=None, tag=None):
                     pass
         if left:
             if on_wait:
-                on_wait(len(left), time.time() - t0)
+                on_wait(len(left), time.monotonic() - t0)
             time.sleep(poll)
     return res
 
@@ -48,7 +48,7 @@ def pool_alive(pool_root, max_age=60, tries=4, wait=0.5):
     for k in range(max(1, tries)):
         try:
             hb = json.loads((Path(pool_root) / "pool.hb").read_text())
-            return time.time() - hb["t"] < max_age
+            return time.monotonic() - hb["t"] < max_age
         except Exception:
             if k + 1 < tries:
                 time.sleep(wait)

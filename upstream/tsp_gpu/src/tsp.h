@@ -15,6 +15,7 @@ struct Params {
     int ils = 0;             // ILS rounds per kernel launch (0 = auto)
     int seed = 1;
     double time_limit = 1.0; // wall-clock search budget, seconds
+    double elapsed_offset = 0.0; // seconds spent before the search (parsing, candidates)
     bool cpu = false;
     std::string progress;    // anytime CSV path ("" = none)
 };

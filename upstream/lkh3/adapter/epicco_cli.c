@@ -17,10 +17,13 @@
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -45,17 +48,149 @@ static void absolute_path(const char *in, char *out, size_t cap)
     }
 }
 
+
+/* Streaming progress for LKH.
+ *
+ * LKH rewrites TOUR_FILE at the end of every run that improves the global best.
+ * The judge's one-core rule forbids threads and child processes, so progress is
+ * written by a hook that setup.sh inserts after each WriteTour(TourFileName,...):
+ * EpiccoProgress() re-reads the tour, validates the permutation, recomputes the
+ * EUC_2D cost itself (never trusting LKH's Length line) and appends
+ * "elapsed;cost;best".  Every LKH tree gets the same hook, so time-to-target is
+ * comparable and no tree gains from merely adding streaming output. */
 typedef struct {
     int n;
     double *x;
     double *y;
 } Instance;
 
+static int read_instance(const char *path, Instance *I);
+static int read_tour(const char *path, int *tour, int n);
+static long long tour_cost(const Instance *I, const int *tour, int n);
+
+static Instance g_inst;
+static char g_solbuf[4096];
+static char g_progbuf[4096];
+static char g_snapbuf[4200];
+static double g_t0 = 0.0;
+static double g_limit = 0.0;
+static long long g_last = -1;
+static long long g_snap_cost = -1;
+static char g_line[128];
+static size_t g_line_len = 0;
+static volatile sig_atomic_t g_have_snap = 0;
+
+static int copy_file(const char *src, const char *dst)
+{
+    int in = open(src, O_RDONLY), out, rc = 0;
+    char buf[65536];
+    ssize_t k;
+    if (in < 0)
+        return -1;
+    out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        close(in);
+        return -1;
+    }
+    while ((k = read(in, buf, sizeof buf)) > 0)
+        if (write(out, buf, (size_t) k) != k) {
+            rc = -1;
+            break;
+        }
+    if (k < 0)
+        rc = -1;
+    close(in);
+    close(out);
+    return rc;
+}
+
+/* Hard budget: LKH checks its own TIME_LIMIT only between trials, and one trial
+ * at n=1000 can run for seconds past it.  A repeating timer starts shortly after
+ * T; when a tour has been snapshotted it copies that tour over the solution and
+ * exits.  If no tour exists yet (an instance whose candidate construction and
+ * ascent consume the whole budget), it keeps waiting and gives the run at most
+ * T+2 s before failing, so a tour that appears just after T is still returned
+ * while a solver that produces nothing cannot run forever.  The snapshot is
+ * written by the progress hook after each complete WriteTour, so the signal
+ * never reads a partial file. */
+#define DEADLINE_GRACE 0.35
+static void on_deadline(int sig)
+{
+    (void) sig;
+    if (!g_have_snap) {
+        if (wall() - g_t0 > g_limit + 2.0)
+            _exit(3);
+        return;                                   /* the interval timer fires again */
+    }
+    copy_file(g_snapbuf, g_solbuf);
+    if (g_progbuf[0]) {
+        int pf = open(g_progbuf, O_WRONLY | O_APPEND | O_CREAT, 0644);
+        if (pf >= 0) {
+            ssize_t w = write(pf, g_line, g_line_len);
+            (void) w;
+            close(pf);
+        }
+    }
+    _exit(0);
+}
+
+void EpiccoProgress(void)
+{
+    int *tour;
+    unsigned char *seen;
+    long long cost;
+    int i, ok = 1, n = g_inst.n;
+    double t;
+    FILE *pf;
+    if (!g_solbuf[0] || n <= 0)
+        return;
+    tour = calloc((size_t) n, sizeof(int));
+    seen = calloc((size_t) n + 1, 1);
+    if (!tour || !seen) {
+        free(tour);
+        free(seen);
+        return;
+    }
+    if (read_tour(g_solbuf, tour, n) != n)
+        ok = 0;
+    for (i = 0; ok && i < n; i++) {
+        int c = tour[i];
+        if (c < 1 || c > n || seen[c])
+            ok = 0;
+        else
+            seen[c] = 1;
+    }
+    if (ok) {
+        cost = tour_cost(&g_inst, tour, n);
+        t = wall() - g_t0;
+        if (g_progbuf[0] && cost != g_last) {
+            pf = fopen(g_progbuf, "a");
+            if (pf) {
+                fprintf(pf, "%.3f;%lld;%lld\n", t, cost, cost);
+                fclose(pf);
+            }
+            g_last = cost;
+        }
+        if (t <= g_limit + 2.0 && cost != g_snap_cost) {
+            char tmp[4300];
+            snprintf(tmp, sizeof tmp, "%s.tmp", g_snapbuf);
+            if (copy_file(g_solbuf, tmp) == 0 && rename(tmp, g_snapbuf) == 0) {
+                snprintf(g_line, sizeof g_line, "%.3f;%lld;%lld\n", t, cost, cost);
+                g_line_len = strlen(g_line);
+                g_snap_cost = cost;
+                g_have_snap = 1;
+            }
+        }
+    }
+    free(tour);
+    free(seen);
+}
+
 static int read_instance(const char *path, Instance *I)
 {
     FILE *f = fopen(path, "r");
     char line[8192];
-    int section = 0, i;
+    int section = 0;
 
     if (!f)
         return -1;
@@ -233,7 +368,8 @@ int main(int argc, char *argv[])
             }
             if (nparams < 64) {
                 snprintf(extra[nparams], sizeof extra[0], "%s=%s", key, argv[i + 1]);
-                params[nparams++] = extra[nparams];
+                params[nparams] = extra[nparams];
+                nparams++;
             }
             i++;
         } else {
@@ -250,6 +386,28 @@ int main(int argc, char *argv[])
     absolute_path(sol, sol_abs, sizeof sol_abs);
     if (progress)
         absolute_path(progress, prog_abs, sizeof prog_abs);
+
+    unlink(sol_abs);                              /* a stale tour must never pass as this run's output */
+    if (read_instance(inst_abs, &I) != 0) {
+        fprintf(stderr, "cannot parse instance %s\n", inst_abs);
+        return 3;
+    }
+    n = I.n;
+    g_inst = I;
+    snprintf(g_solbuf, sizeof g_solbuf, "%s", sol_abs);
+    snprintf(g_snapbuf, sizeof g_snapbuf, "%s.snap", sol_abs);
+    g_t0 = t0;
+    g_limit = limit;
+    g_last = -1;
+    g_snap_cost = -1;
+    g_have_snap = 0;
+    g_progbuf[0] = '\0';
+    if (progress) {
+        FILE *pf = fopen(prog_abs, "w");          /* truncate before the run */
+        if (pf)
+            fclose(pf);
+        snprintf(g_progbuf, sizeof g_progbuf, "%s", prog_abs);
+    }
 
     if (!mkdtemp(dir)) {
         fprintf(stderr, "mkdtemp: %s\n", strerror(errno));
@@ -281,24 +439,38 @@ int main(int argc, char *argv[])
 
     {
         char *largv[2];
+        struct itimerval it;
+        struct sigaction sa;
         largv[0] = (char *) "LKH";
         largv[1] = par;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = on_deadline;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGALRM, &sa, NULL);
+        memset(&it, 0, sizeof it);
+        {
+            double deadline = limit + DEADLINE_GRACE - (wall() - t0);
+            if (deadline < 0.01)
+                deadline = 0.01;
+            it.it_value.tv_sec = (time_t) deadline;
+            it.it_value.tv_usec = (suseconds_t) ((deadline - (double) (time_t) deadline) * 1e6);
+            it.it_interval.tv_sec = 0;
+            it.it_interval.tv_usec = 100000;      /* re-check every 0.1 s until a tour exists */
+        }
+        if (it.it_value.tv_sec == 0 && it.it_value.tv_usec == 0)
+            it.it_value.tv_usec = 1000;
+        setitimer(ITIMER_REAL, &it, NULL);
         rc = LKH_main(2, largv);
+        memset(&it, 0, sizeof it);
+        setitimer(ITIMER_REAL, &it, NULL);
     }
 
-    if (read_instance(inst_abs, &I) != 0) {
-        fprintf(stderr, "cannot parse instance %s\n", inst_abs);
-        unlink(par);
-        rmdir(dir);
-        return 3;
-    }
-    n = I.n;
     tour = calloc((size_t) n, sizeof(int));
     nread = tour ? read_tour(sol_abs, tour, n) : -1;
     if (nread == n)
         cost = tour_cost(&I, tour, n);
-    if (progress) {
-        FILE *pf = fopen(prog_abs, "w");
+    if (progress && cost >= 0) {
+        FILE *pf = fopen(prog_abs, "a");
         if (pf) {
             fprintf(pf, "%.3f;%lld;%lld\n", wall() - t0, cost, cost);
             fclose(pf);
@@ -309,6 +481,12 @@ int main(int argc, char *argv[])
     free(I.y);
     unlink(par);
     rmdir(dir);
+    {
+        char tmp[4300];
+        unlink(g_snapbuf);
+        snprintf(tmp, sizeof tmp, "%s.tmp", g_snapbuf);
+        unlink(tmp);
+    }
     if (nread != n) {
         fprintf(stderr, "LKH did not write a complete tour (%d of %d nodes), rc=%d\n", nread, n, rc);
         return 4;

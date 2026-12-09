@@ -11,10 +11,14 @@ NAME = "tsp"
 OBJECTIVE = "min"
 INSTANCE_GLOB = "*.tsp"
 ALLOW_GPU = True
+# Every TSP run must write a valid best-so-far progress curve.  The LKH adapter streams it from
+# LKH's TOUR_FILE, the CUDA solver writes it every 0.25 s, and the baselines use the same executor;
+# without it a run cannot be used for time-to-target or accepted by the gate.
+PROGRESS_REQUIRED = True
 
 
 def parse(path):
-    hdr, xy, sec = {}, {}, None
+    hdr, xy, sec, edge = {}, {}, None, []
     with open(path, encoding="utf-8", errors="ignore") as f:
         for line in f:
             s = line.strip()
@@ -22,6 +26,8 @@ def parse(path):
                 continue
             u = s.upper()
             if u.startswith("EOF"):
+                if sec == "edge":
+                    return _parse_full(path, hdr, edge)
                 break
             if u.startswith("NODE_COORD_SECTION"):
                 sec = "xy"
@@ -41,7 +47,11 @@ def parse(path):
                 elif len(p) == 1 and p[0] in ("-1", "EOF"):
                     sec = None
             elif sec == "edge":
-                return _parse_full(path, hdr, [float(x) for x in s.split()])
+                if s == "-1":
+                    return _parse_full(path, hdr, edge)
+                edge.extend(float(x) for x in s.split())
+    if sec == "edge" and edge:
+        return _parse_full(path, hdr, edge)
     dim = int(hdr["DIMENSION"])
     ewt = hdr.get("EDGE_WEIGHT_TYPE", "EUC_2D").upper()
     if ewt not in ("EUC_2D", "CEIL_2D"):
@@ -212,13 +222,20 @@ def sig_similarity(a, b):
 
 
 def time_limit(n):
-    """Search seconds for an instance of n cities.  Deliberately short: the campaign
-    measures quality under a fixed budget, and a GPU run is evaluated many times."""
-    return max(1.0, min(30.0, n / 200.0))
+    """End-to-end seconds for an instance of n cities: T(n) = 0.4 * n.
+
+    The budget covers instance reading, initialisation, candidate construction,
+    CPU-GPU transfer, search and writing the tour.  There is no cap and no
+    per-size level: n=100 -> 40 s, n=1000 -> 400 s.  Every TSP evaluation path
+    (probe, screen, full, baseline, final test) uses this same function.
+    """
+    return 0.4 * n
 
 
 def io_slack(path):
-    return 2.0
+    """No extra search time: the instance is a small file and its reading is
+    part of T(n).  Kept as a plugin hook for other problems."""
+    return 0.0
 
 
 BUILD = r'''set -e
@@ -275,7 +292,7 @@ def run_cmd(bindir, inst_path, sol_path, T, seed, opts=None):
     opts = opts or {}
     cmd = [os.path.join(bindir, "solver"), inst_path, sol_path, "-t", "%.2f" % T, "-seed", str(seed),
            "-progress", sol_path + ".PG.csv"]
-    for key in ("starts", "k", "ils"):
+    for key in ("starts", "k", "ils", "max_breadth", "max_trials", "runs", "move_type"):
         if opts.get(key) is not None:
             cmd += ["-" + key, str(int(opts[key]))]
     if opts.get("cpu") or os.environ.get("TSP_BACKEND", "") == "cpu":

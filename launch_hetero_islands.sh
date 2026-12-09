@@ -26,9 +26,12 @@ for c in os.sched_getaffinity(0):
 print(len(seen))
 PY
 )
-# three sessions, one physical core each; the remaining cores serve the pool
+# Three sessions, each on its own whole physical cores.  Do not place a session on an SMT sibling of a
+# pool core: siblings compete for the same execution units, and a pinned timed run then loses CPU time
+# (measured ~8% at n=1000) even though the deadline is wall clock.  The pool keeps NPHYS-3 cores; a
+# 4-core island and a 1-core island run together, and a second 4-core island waits for a free slot.
 SESSION_CORES=$(( NPHYS >= 4 ? 3 : 1 ))
-eval "$(python3 cluster/cpus.py "$SESSION_CORES")"
+eval "$(python3 cluster/cpus.py cores "$SESSION_CORES")"
 
 export SE_POOL="$ROOT/pool_hetero"
 export SE_GPU_IDS="${SE_GPU_IDS:-$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | paste -sd, -)}"

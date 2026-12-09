@@ -1,0 +1,44 @@
+[
+ {
+  "name": "tsp_u2000_L1",
+  "n": 2000,
+  "family": "uniform",
+  "seed": 42261210,
+  "sha256": "6c870ed70430931e3c9bde61c5b55b3501185b3ff127763f268c061a51c77197"
+ },
+ {
+  "name": "tsp_c2000_L1",
+  "n": 2000,
+  "family": "cluster",
+  "seed": 42261310,
+  "sha256": "bf3b108ff9683b511ee9f84ffb2d7d57b6b0141b2d963c1832f23232f8eaf931"
+ },
+ {
+  "name": "tsp_u5000_L1",
+  "n": 5000,
+  "family": "uniform",
+  "seed": 45261210,
+  "sha256": "6d77af19e83fae083ecf18f1ca5ced18d629fa5d0b3d18a418b54831229d60aa"
+ },
+ {
+  "name": "tsp_c5000_L1",
+  "n": 5000,
+  "family": "cluster",
+  "seed": 45261310,
+  "sha256": "4fa4258181500e3d78d531e1ed25aedf921ab1df4051d3d5580d7b907af91302"
+ },
+ {
+  "name": "tsp_u10000_L1",
+  "n": 10000,
+  "family": "uniform",
+  "seed": 50261210,
+  "sha256": "6471fee9c472da934c878e822317c626a35c575e137f16df3f2ab4baa9b74c31"
+ },
+ {
+  "name": "tsp_c10000_L1",
+  "n": 10000,
+  "family": "cluster",
+  "seed": 50261310,
+  "sha256": "db272c9f166d8d6a678b4bbc6f7619d3686cef727b5654749a300c463396da15"
+ }
+]
