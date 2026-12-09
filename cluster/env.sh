@@ -22,6 +22,14 @@ if [ -x "$SE_RUST_TC/bin/cargo" ]; then
   export SE_TOOLCHAIN="$SE_RUST_TC"
   export SE_TOOLCHAIN_BIN="$SE_RUST_TC/bin:$SE_TOOLCHAIN_BIN"
 fi
+# CUDA toolkit (pip-installed nvcc 12.4): visible to the judge's build PATH and bound into the jail as the
+# toolchain directory, so an agent can compile CUDA sources with the same nvcc the evaluation build uses.
+SE_CUDA_TC="$SE_ROOT/common/cuda"
+if [ -x "$SE_CUDA_TC/bin/nvcc" ]; then
+  export SE_TOOLCHAIN="$SE_CUDA_TC"
+  export SE_TOOLCHAIN_BIN="$SE_CUDA_TC/bin:$SE_TOOLCHAIN_BIN"
+  export PATH="$SE_CUDA_TC/bin:$PATH"
+fi
 export SE_JAIL_PATH="$PATH"                                   # the jail sees the same compiler as the judge
 export SE_JAIL_LD="${LD_LIBRARY_PATH:-}"
 export SE_REAL_HOME="/home/agent"                             # the agent's home directory inside the jail

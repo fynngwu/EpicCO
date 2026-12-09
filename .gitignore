@@ -2,3 +2,28 @@ __pycache__/
 *.pyc
 *.orig
 *.rej
+
+# GPU-TSP local references and build products (not part of the deliverable)
+research/
+upstream/tsp_gpu/solver
+upstream/tsp_gpu/solver_cpu
+tests/gpu_report.json
+
+# LKH-3 sources are research-use-only and are assembled locally by setup.sh
+upstream/lkh3/src/
+upstream/lkh3/solver
+
+# local toolchains, CLI bundle and sandbox state
+common/tools/claude
+common/cuda/
+common/cuda124/
+common/proot_tmp/
+common/cpu_alloc.json
+common/cpu_alloc.json.lock
+common/empty/
+
+# campaign runtime state and large histories
+camp/lkh_*/
+pool_lkh/
+logs/
+*.o

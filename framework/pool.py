@@ -46,15 +46,24 @@ def main(root):
     signal.signal(signal.SIGTERM, lambda *a: term.append(1))
     slots = phys_slots()
     free = list(slots)
+    # GPUs are scheduled like cores: a job that carries "gpu": 1 is started only when a device is free,
+    # and gets CUDA_VISIBLE_DEVICES for that device.  SE_GPU_SHARE>1 lets several runs share one device.
+    gpu_ids = [g for g in os.environ.get("SE_GPU_IDS", "").replace(",", " ").split() if g]
+    try:
+        gpu_share = max(1, int(os.environ.get("SE_GPU_SHARE", "1")))
+    except ValueError:
+        gpu_share = 1
+    gpu_slots = [g for g in gpu_ids for _ in range(gpu_share)]
+    gpu_free = list(gpu_slots)
     live = {}
     tags = {}
     info = {"pid": os.getpid(), "host": os.uname().nodename, "slots": slots, "job": os.environ.get("SLURM_JOB_ID"),
-            "started": time.time()}
+            "gpus": gpu_slots, "started": time.time()}
     (root / ("pool.info.w" + wid if wid else "pool.info")).write_text(json.dumps(info))
     last_hb = 0.0
     while True:
         now = time.time()
-        for jid, (proc, job, t0, cpu, fo, fe) in list(live.items()):
+        for jid, (proc, job, t0, cpu, fo, fe, gpu) in list(live.items()):
             # reap with wait4 so that the CPU time of the run (process + its waited-for children) is recorded:
             # a run that consumed more CPU seconds than wall-clock seconds used more than one core
             el = now - t0
@@ -93,6 +102,8 @@ def main(root):
                 except OSError:
                     pass
                 free.append(cpu)
+                if gpu is not None:
+                    gpu_free.append(gpu)
                 del live[jid]
         if free:
             try:
@@ -113,14 +124,37 @@ def main(root):
             names = [nm for nm in names if nm in tags]
             while free and names:
                 run = {}
-                for _, (_, lj, _, _, _, _) in live.items():
+                for _, (_, lj, _, _, _, _, _) in live.items():
                     run[lj.get("tag") or ""] = run.get(lj.get("tag") or "", 0) + 1
-                nm = min(names, key=lambda x: (x.split("_")[0], run.get(tags[x], 0), x))
+                # Pick the next job that can actually start: a GPU job waits when every device is busy.
+                ordered = sorted(names, key=lambda x: (x.split("_")[0], run.get(tags[x], 0), x))
+                nm, job = None, None
+                for cand_nm in ordered:
+                    try:
+                        cand_job = json.loads((q / cand_nm).read_text())
+                    except Exception:
+                        names.remove(cand_nm)
+                        continue
+                    if cand_job.get("gpu") and not gpu_slots:
+                        jid = cand_nm[:-5]
+                        tmp = d / (jid + ".tmp")
+                        tmp.write_text(json.dumps({"id": jid, "rc": -2, "elapsed": 0.0, "timed_out": False,
+                                                   "cpu": None, "start": time.time(),
+                                                   "error": "job requests a GPU but SE_GPU_IDS is empty"}))
+                        os.replace(tmp, d / (jid + ".json"))
+                        try:
+                            (q / cand_nm).unlink()
+                        except OSError:
+                            pass
+                        names.remove(cand_nm)
+                        continue
+                    if cand_job.get("gpu") and not gpu_free:
+                        continue
+                    nm, job = cand_nm, cand_job
+                    break
+                if nm is None:
+                    break
                 names.remove(nm)
-                try:
-                    job = json.loads((q / nm).read_text())
-                except Exception:
-                    continue
                 jid = nm[:-5]
                 if jid in live:
                     # this pool is already running that job: its file came back to the queue (a main pool that missed
@@ -140,6 +174,11 @@ def main(root):
                 env = dict(os.environ)
                 env.update(job.get("env") or {})
                 env["OMP_NUM_THREADS"] = "1"
+                gpu = None
+                if job.get("gpu"):
+                    gpu = gpu_free.pop(0)
+                    env["CUDA_VISIBLE_DEVICES"] = str(gpu)
+                    env["SE_GPU_ID"] = str(gpu)
                 try:
                     fo = open(job["stdout"], "wb")
                     fe = open(job["stderr"], "wb") if job.get("stderr") else subprocess.STDOUT
@@ -149,7 +188,7 @@ def main(root):
                                             preexec_fn=(lambda c=cpu: os.sched_setaffinity(0, {c})))
                     if not job.get("stderr"):
                         fe = fo
-                    live[jid] = (proc, job, time.time(), cpu, fo, fe)
+                    live[jid] = (proc, job, time.time(), cpu, fo, fe, gpu)
                 except Exception as ex:   # bad command: report instead of dying
                     tmp = d / (jid + ".tmp")
                     tmp.write_text(json.dumps({"id": jid, "rc": -1, "elapsed": 0.0, "timed_out": False, "cpu": cpu,
@@ -160,12 +199,15 @@ def main(root):
                     except OSError:
                         pass
                     free.append(cpu)
+                    if gpu is not None:
+                        gpu_free.append(gpu)
         if now - last_hb > 10:
             # atomic (11-16): write_text truncates first, and a reader that came in between saw an empty file = "pool not
             # reachable" for the judge, "worker dead" (its runs re-queued) for the main pool
             try:
                 hbt = hbf.with_name(hbf.name + ".tmp")
-                hbt.write_text(json.dumps({"t": now, "live": len(live), "free": len(free), "queued": len(os.listdir(q))}))
+                hbt.write_text(json.dumps({"t": now, "live": len(live), "free": len(free), "queued": len(os.listdir(q)),
+                                           "gpu_free": len(gpu_free), "gpu_total": len(gpu_slots)}))
                 os.replace(hbt, hbf)
             except OSError:
                 pass
@@ -186,7 +228,7 @@ def main(root):
         if (root / "STOP").exists() and not live:
             break
         if term or (wid and (root / "STOP").exists()):
-            for jid, (proc, job, t0, cpu, fo, fe) in list(live.items()):     # give the unfinished runs back
+            for jid, (proc, job, t0, cpu, fo, fe, gpu) in list(live.items()):     # give the unfinished runs back
                 try:
                     os.killpg(proc.pid, 9)
                 except OSError:

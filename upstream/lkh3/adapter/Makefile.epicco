@@ -1,0 +1,25 @@
+# Build the EpicCO adapter together with LKH-3 as one single-threaded process.
+# The judge runs this from the copied src/ directory:  make -f Makefile.epicco OUT=<bin>/solver
+CC ?= cc
+OUT ?= solver
+IDIR = INCLUDE
+CFLAGS = -O3 -std=gnu99 -I$(IDIR) -DTWO_LEVEL_TREE -DNDEBUG -w
+
+SRCS = $(filter-out LKHmain.c epicco_cli.c,$(wildcard *.c))
+OBJS = $(SRCS:.c=.o) LKHmain_epicco.o epicco_cli.o
+
+all: $(OUT)
+
+$(OUT): $(OBJS)
+	$(CC) -o $(OUT) $(OBJS) -lm
+
+LKHmain_epicco.o: LKHmain.c
+	$(CC) $(CFLAGS) -Dmain=LKH_main -c -o $@ $<
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f *.o $(OUT)
+
+.PHONY: all clean

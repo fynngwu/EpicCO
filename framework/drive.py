@@ -57,12 +57,30 @@ def run_session(cd, who, prompt, timeout, tag, model, tick=None):
            # second layer of the network block: every child process inherits a dead proxy; only the model API hosts bypass it
            "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
            "http_proxy": "http://127.0.0.1:9", "NO_PROXY": ",".join(jail.ALLOW_HOSTS), "no_proxy": ",".join(jail.ALLOW_HOSTS)}
+    # CC Switch integration
+    host_settings = Path.home() / ".claude/settings.json"
+    cc = json.loads(host_settings.read_text())
+    cc_env = {
+        k: v for k, v in cc.get("env", {}).items()
+        if k.startswith(("ANTHROPIC_", "CLAUDE_CODE_"))
+    }
+
+    env.update(cc_env)
+    home = jail.prepare_home(cd / who)
+    cfg = home / ".claude/settings.json"
+    cfg.touch(mode=0o600, exist_ok=True)
+    cfg.chmod(0o600)
+    cfg.write_text(json.dumps({"env": cc_env}))
+
+    for key in ("NO_PROXY", "no_proxy"):
+        env[key] += ",127.0.0.1,localhost"
+
     marker = "%s:%s" % (cd.name, tag)
     env["SE_SESSION"] = marker
     cpus = jail.alloc_cpus("%s/%s" % (cd.name, who), cores=2)
     cmd = jail.jail_cmd(cd / who, ["claude", "-p", "--model", model, "--dangerously-skip-permissions",
                                    "--disallowedTools", DENY, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-                                   "--output-format", "stream-json", "--verbose", "--max-turns", "5000"], env=env, cred=True, cpus=cpus)
+                                   "--output-format", "stream-json", "--verbose", "--max-turns", "5000"], env=env, cred=False, cpus=cpus)
     t0 = time.time()
     with open(pf, "rb") as fin, open(tf, "wb") as fout, open(ef, "wb") as ferr:
         p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, env=jail.proot_env(), start_new_session=True)

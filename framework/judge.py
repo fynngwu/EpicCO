@@ -241,8 +241,19 @@ class Judge:
             key, name, path, T, seed, opts, grp = it
             sol = od / ("%s__%s.sol" % (h[:8], key))
             log = od / ("%s__%s.log" % (h[:8], key))
-            jobs.append({"cmd": self.P.run_cmd(bindir, path, str(sol), T, seed, opts), "cwd": str(od),
-                         "timeout": T + 120 + self.io_slack(path), "stdout": str(log)})
+            job = {"cmd": self.P.run_cmd(bindir, path, str(sol), T, seed, opts), "cwd": str(od),
+                   "timeout": T + 120 + self.io_slack(path), "stdout": str(log)}
+            # A problem plugin may ask for an extra resource, e.g. {"gpu": 1}: the pool then starts the
+            # run only when a GPU is free and gives it CUDA_VISIBLE_DEVICES.  Nothing changes for plugins
+            # that do not define job_opts (all CPU problems).
+            if hasattr(self.P, "job_opts"):
+                try:
+                    job.update(self.P.job_opts(path, bindir) or {})
+                except TypeError:
+                    job.update(self.P.job_opts(path) or {})
+                except Exception:
+                    pass
+            jobs.append(job)
             meta.append((h, it, sol, log))
         res = poolclient.run_jobs(self.pool, jobs, prio=prio, tag=self.C.get("name")) if jobs else []
         out, by_h = {}, {}

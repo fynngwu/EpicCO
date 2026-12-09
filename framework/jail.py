@@ -24,7 +24,7 @@ REAL_HOME = os.environ.get("SE_REAL_HOME", "/home/agent")
 HOST_HOME = os.path.expanduser("~")                 # where the real credentials file lives (unless SE_CRED names it)
 CRED_FILE = os.environ.get("SE_CRED") or (HOST_HOME + "/.claude/.credentials.json")
 TOOLCHAIN_REAL = os.environ.get("SE_TOOLCHAIN", "/opt/epicco/toolchain")
-TOOLCHAIN_IN = os.environ.get("SE_TOOLCHAIN_IN", REAL_HOME + "/toolchain_env")
+TOOLCHAIN_IN = os.environ.get("SE_TOOLCHAIN_IN", "/opt/jail_toolchain")
 HIDE = [d for d in os.environ.get("SE_HIDE", "/data:/home").split(":") if d]
 JAIL_PATH = os.environ.get("SE_JAIL_PATH", "")
 JAIL_LD = os.environ.get("SE_JAIL_LD", "")
@@ -172,7 +172,7 @@ def jail_cmd(home, cmd, cwd=REAL_HOME + "/work", env=None, cred=False, etc_dir=N
     if TOOLCHAIN_REAL:
         a += ["-b", TOOLCHAIN_REAL + ":" + TOOLCHAIN_IN]
     a += [
-         "-b", SE + "/common/tools:" + REAL_HOME + "/tools",
+         "-b", SE + "/common/tools:/opt/jail_tools",
          "-b", home + "/tmp:/tmp",
          "-b", etc + "/hosts:/etc/hosts",
          "-b", etc + "/nsswitch.conf:/etc/nsswitch.conf",
@@ -183,7 +183,7 @@ def jail_cmd(home, cmd, cwd=REAL_HOME + "/work", env=None, cred=False, etc_dir=N
     if cred:
         a += ["-b", CRED_FILE + ":" + REAL_HOME + "/.claude/.credentials.json"]
     e = {"HOME": REAL_HOME, "TMPDIR": REAL_HOME + "/tmp", "TERM": "dumb", "LANG": "C.UTF-8",
-         "PATH": REAL_HOME + "/tools:" + (TOOLCHAIN_IN + "/bin:" if TOOLCHAIN_REAL else "") + (JAIL_PATH + ":" if JAIL_PATH else "") + "/usr/local/bin:/usr/bin:/bin",
+         "PATH": "/opt/jail_tools:" + (TOOLCHAIN_IN + "/bin:" if TOOLCHAIN_REAL else "") + (JAIL_PATH + ":" if JAIL_PATH else "") + "/usr/local/bin:/usr/bin:/bin",
          "BASH_ENV": REAL_HOME + "/.bashenv", "PYTHONUNBUFFERED": "1"}
     if JAIL_LD:
         e["LD_LIBRARY_PATH"] = JAIL_LD
