@@ -1,0 +1,128 @@
+{
+  "framework_commit": "241082f12827e950a9f25b08dce35d26d333ea34",
+  "stock_url": "https://github.com/keldhelsgaun/LKH/releases/download/LKH-2.0.12/LKH-2.0.12.tgz",
+  "stock_sha256": "c012c1dcf662ee054f1b16722378223e5b4cbffecaccd451e75c62012d0d15ac",
+  "bks_url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/TSP-BEST.html",
+  "seed": 1,
+  "budget_s_per_node": 0.4,
+  "physical_pool_cores": 6,
+  "native_runs": 1,
+  "native_trace_level": 1,
+  "protocol": "tsp-wall-v1",
+  "bands": [
+    {
+      "min_n": 1000,
+      "max_n": 1499,
+      "instances": [
+        {
+          "name": "pr1002",
+          "n": 1002,
+          "bks": 259045,
+          "sha256": "2211b491e3b8c6ad087d58ead2a8480f9b1bb006fc4b9a245fc594cedd2ee8a7",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/pr1002.tsp.gz"
+        },
+        {
+          "name": "pcb1173",
+          "n": 1173,
+          "bks": 56892,
+          "sha256": "14f0665de450385aa6a59a6f002e8e99103d4550550d38525fa6deb5169d5920",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/pcb1173.tsp.gz"
+        }
+      ]
+    },
+    {
+      "min_n": 1500,
+      "max_n": 2199,
+      "instances": [
+        {
+          "name": "d1655",
+          "n": 1655,
+          "bks": 62128,
+          "sha256": "d0467ac6193c1fcc09038c40691f7cc8bd061004a6ebfaf443e2675e9211f384",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/d1655.tsp.gz"
+        },
+        {
+          "name": "u2152",
+          "n": 2152,
+          "bks": 64253,
+          "sha256": "11674ff5e28ab66ca4cf0a379fc2f45c60041c83e09a76fe22dd1d58f8f9c41a",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/u2152.tsp.gz"
+        }
+      ]
+    },
+    {
+      "min_n": 2200,
+      "max_n": 3499,
+      "instances": [
+        {
+          "name": "pr2392",
+          "n": 2392,
+          "bks": 378032,
+          "sha256": "f08186bb906df499bcd6e86455afca29da0d83375e10ed6001872ad6e06334f1",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/pr2392.tsp.gz"
+        },
+        {
+          "name": "pcb3038",
+          "n": 3038,
+          "bks": 137694,
+          "sha256": "25081ac540357ec34935a4b366f32e58b0d605565b888f876211769ec972b87a",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/pcb3038.tsp.gz"
+        }
+      ]
+    },
+    {
+      "min_n": 3500,
+      "max_n": 4999,
+      "instances": [
+        {
+          "name": "fl3795",
+          "n": 3795,
+          "bks": 28772,
+          "sha256": "cd71aa52a4528e5425f639ade7183addc90b7a97d3809fe3d783449111ce06aa",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/fl3795.tsp.gz"
+        },
+        {
+          "name": "fnl4461",
+          "n": 4461,
+          "bks": 182566,
+          "sha256": "bf07fbb812efbb179e573ee419b40979cd7dc56daafce0d4ee4eebcd55804241",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/fnl4461.tsp.gz"
+        }
+      ]
+    },
+    {
+      "min_n": 5000,
+      "max_n": 10000,
+      "instances": [
+        {
+          "name": "rl5915",
+          "n": 5915,
+          "bks": 565530,
+          "sha256": "f0a3d2f8ea18e53b1428bab2ad5dd976b887101063371aae092a2ead20eaa899",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/rl5915.tsp.gz"
+        },
+        {
+          "name": "rl5934",
+          "n": 5934,
+          "bks": 556045,
+          "sha256": "9b16ad6a492201fd83dfc739fc37f3948057ccd99707408be350b411e62a9da8",
+          "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/rl5934.tsp.gz"
+        }
+      ]
+    }
+  ],
+  "checked_exclusion": {
+    "name": "pla7397",
+    "n": 7397,
+    "edge_weight_type": "CEIL_2D",
+    "sha256": "0c79283fb194355c531fcb6227d4ce377504023b039c53e51d5a44d58cf29998",
+    "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/pla7397.tsp.gz"
+  },
+  "gprof_instances": [
+    "pr1002",
+    "d1655",
+    "pcb3038",
+    "fnl4461",
+    "rl5934"
+  ]
+}

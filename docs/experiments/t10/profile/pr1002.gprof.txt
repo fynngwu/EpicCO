@@ -1,0 +1,477 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total           
+ time   seconds   seconds    calls  ms/call  ms/call  name    
+ 43.48      0.50     0.50                             Best5OptMove.c.5279a753
+ 26.09      0.80     0.30   145568     0.00     0.00  Best5OptMove
+  7.83      0.89     0.09        1    90.00   555.67  FindTour
+  5.22      0.95     0.06 17538985     0.00     0.00  C_FUNCTION
+  2.61      0.98     0.03  9428554     0.00     0.00  Between_SL
+  2.61      1.01     0.03  1845844     0.00     0.00  HeapSiftDown
+  2.61      1.04     0.03     1002     0.03     0.03  ChooseInitialTour
+  1.74      1.06     0.02   425571     0.00     0.00  Flip_SL
+  1.74      1.08     0.02     1844     0.01     0.02  Minimum1TreeCost.constprop.0
+  0.87      1.09     0.01 11050496     0.00     0.00  c_EUC_2D
+  0.87      1.10     0.01   850105     0.00     0.00  Distance_EUC_2D
+  0.87      1.11     0.01   348813     0.00     0.00  Connect
+  0.87      1.12     0.01    67705     0.00     0.00  StoreTour
+  0.87      1.13     0.01     1846     0.01     0.01  MinimumSpanningTree
+  0.87      1.14     0.01      678     0.01     0.01  reduce_path_tour1
+  0.87      1.15     0.01        2     5.00     7.98  GenerateCandidates
+  0.00      1.15     0.00  4890679     0.00     0.00  RestoreTour
+  0.00      1.15     0.00  3710577     0.00     0.00  FixedOrCommonCandidates
+  0.00      1.15     0.00  1777615     0.00     0.00  Activate
+  0.00      1.15     0.00   848103     0.00     0.00  D_FUNCTION
+  0.00      1.15     0.00   473775     0.00     0.00  IsPossibleCandidate
+  0.00      1.15     0.00   212261     0.00     0.00  AddCandidate.constprop.1
+  0.00      1.15     0.00   189838     0.00     0.00  SplitSegment
+  0.00      1.15     0.00    53816     0.00     0.00  Make5OptMove
+  0.00      1.15     0.00    36955     0.00     0.00  TryExchange
+  0.00      1.15     0.00    12844     0.00     0.00  Make3OptMove
+  0.00      1.15     0.00     9674     0.00     0.00  Make4OptMove
+  0.00      1.15     0.00     6634     0.00     0.00  BridgeGain
+  0.00      1.15     0.00     5276     0.00     0.00  HeapPush
+  0.00      1.15     0.00     1656     0.00     0.00  tag_one_component
+  0.00      1.15     0.00     1305     0.00     0.00  EAXCore
+  0.00      1.15     0.00     1002     0.00     0.00  fscanint
+  0.00      1.15     0.00     1001     0.00     0.02  MergeWithTourCLARIST
+  0.00      1.15     0.00     1001     0.00     0.02  MergeWithTourEAX
+  0.00      1.15     0.00      678     0.00     0.00  tag_all_components
+  0.00      1.15     0.00      652     0.00     0.00  MergeWithTourIPT
+  0.00      1.15     0.00      304     0.00     0.00  SetSucFromBestAdj
+  0.00      1.15     0.00      105     0.00     0.00  printff
+  0.00      1.15     0.00       16     0.00     0.00  ReadLine
+  0.00      1.15     0.00        9     0.00     0.00  WriteTour
+  0.00      1.15     0.00        8     0.00     0.00  RecordBetterTour
+  0.00      1.15     0.00        7     0.00     0.00  AdjustCandidateSet
+  0.00      1.15     0.00        3     0.00     0.00  GetFileName
+  0.00      1.15     0.00        3     0.00     0.00  ResetCandidateSet
+  0.00      1.15     0.00        3     0.00     0.00  SRandom
+  0.00      1.15     0.00        2     0.00     0.00  AddTourCandidates
+  0.00      1.15     0.00        2     0.00     0.00  HeapMake
+  0.00      1.15     0.00        2     0.00     0.01  Minimum1TreeCost
+  0.00      1.15     0.00        1     0.00     0.00  AllocateSegments
+  0.00      1.15     0.00        1     0.00     0.00  AllocateStructures
+  0.00      1.15     0.00        1     0.00    37.99  Ascent
+  0.00      1.15     0.00        1     0.00     0.00  CandidateReport
+  0.00      1.15     0.00        1     0.00     0.00  CheckSpecificationPart
+  0.00      1.15     0.00        1     0.00    45.97  CreateCandidateSet
+  0.00      1.15     0.00        1     0.00     0.00  CreateNodes
+  0.00      1.15     0.00        1     0.00     0.00  GetTime
+  0.00      1.15     0.00        1     0.00     0.00  PrintParameters
+  0.00      1.15     0.00        1     0.00     0.00  PrintStatistics
+  0.00      1.15     0.00        1     0.00     0.00  ReadCandidates
+  0.00      1.15     0.00        1     0.00     0.00  ReadParameters
+  0.00      1.15     0.00        1     0.00     0.00  ReadPenalties
+  0.00      1.15     0.00        1     0.00     0.00  ReadProblem
+  0.00      1.15     0.00        1     0.00     0.00  SymmetrizeCandidateSet
+  0.00      1.15     0.00        1     0.00     0.00  UpdateStatistics
+
+			Call graph
+
+
+granularity: each sample hit covers 4 byte(s) for 0.87% of 1.15 seconds
+
+index % time    self  children    called     name
+                                                 <spontaneous>
+[1]     52.3    0.00    0.60                 main [1]
+                0.09    0.47       1/1           FindTour [2]
+                0.00    0.05       1/1           CreateCandidateSet [6]
+                0.00    0.00       4/105         printff [47]
+                0.00    0.00       2/9           WriteTour [49]
+                0.00    0.00       1/1           GetTime [61]
+                0.00    0.00       1/1           ReadParameters [65]
+                0.00    0.00       1/1           ReadProblem [67]
+                0.00    0.00       1/1           AllocateStructures [57]
+                0.00    0.00       1/1           UpdateStatistics [69]
+                0.00    0.00       1/3           SRandom [53]
+                0.00    0.00       1/8           RecordBetterTour [50]
+                0.00    0.00       1/1           PrintStatistics [63]
+-----------------------------------------------
+                0.09    0.47       1/1           main [1]
+[2]     48.3    0.09    0.47       1         FindTour [2]
+                0.30    0.08  145568/145568      Best5OptMove [4]
+                0.03    0.00    1002/1002        ChooseInitialTour [10]
+                0.00    0.02    1001/1001        MergeWithTourEAX [13]
+                0.01    0.00   67705/67705       StoreTour [20]
+                0.01    0.00 2158432/17538985     C_FUNCTION [5]
+                0.01    0.00  119482/425571      Flip_SL [12]
+                0.00    0.00    6634/6634        BridgeGain [25]
+                0.00    0.00  390525/9428554     Between_SL [8]
+                0.00    0.00  805270/11050496     c_EUC_2D [18]
+                0.00    0.00       2/9674        Make4OptMove [29]
+                0.00    0.00       3/12844       Make3OptMove [30]
+                0.00    0.00       7/7           AdjustCandidateSet [34]
+                0.00    0.00 1070707/1777615     Activate [37]
+                0.00    0.00  205627/212261      AddCandidate.constprop.1 [39]
+                0.00    0.00  120266/4890679     RestoreTour [35]
+                0.00    0.00      14/105         printff [47]
+                0.00    0.00       7/8           RecordBetterTour [50]
+                0.00    0.00       7/9           WriteTour [49]
+                0.00    0.00       1/3           ResetCandidateSet [52]
+-----------------------------------------------
+                                                 <spontaneous>
+[3]     46.4    0.50    0.03                 Best5OptMove.c.5279a753 [3]
+                0.03    0.00 1845844/1845844     HeapSiftDown [9]
+                0.00    0.00  229062/848103      D_FUNCTION [23]
+                0.00    0.00 1003002/11050496     c_EUC_2D [18]
+-----------------------------------------------
+                0.30    0.08  145568/145568      FindTour [2]
+[4]     33.3    0.30    0.08  145568         Best5OptMove [4]
+                0.03    0.00 9646355/17538985     C_FUNCTION [5]
+                0.03    0.00 8019527/9428554     Between_SL [8]
+                0.00    0.01   53816/53816       Make5OptMove [24]
+                0.01    0.00 6770290/11050496     c_EUC_2D [18]
+                0.01    0.00  107441/425571      Flip_SL [12]
+                0.00    0.00    9672/9674        Make4OptMove [29]
+                0.00    0.00   12841/12844       Make3OptMove [30]
+                0.00    0.00 4654060/4890679     RestoreTour [35]
+-----------------------------------------------
+                0.00    0.00      25/17538985     AdjustCandidateSet [34]
+                0.00    0.00    5103/17538985     Best2OptMove.c.ad70d259 [33]
+                0.00    0.00    5103/17538985     Best3OptMove.c.aebbe06c [27]
+                0.00    0.00  396431/17538985     BridgeGain [25]
+                0.00    0.00  831362/17538985     Flip_SL [12]
+                0.00    0.00 1182560/17538985     TryExchange [28]
+                0.00    0.00 1307610/17538985     EAXCore [26]
+                0.01    0.00 2006004/17538985     MergeWithTourCLARIST [14]
+                0.01    0.00 2158432/17538985     FindTour [2]
+                0.03    0.00 9646355/17538985     Best5OptMove [4]
+[5]      5.5    0.06    0.00 17538985         C_FUNCTION [5]
+                0.00    0.00  235325/848103      D_FUNCTION [23]
+-----------------------------------------------
+                0.00    0.05       1/1           main [1]
+[6]      4.0    0.00    0.05       1         CreateCandidateSet [6]
+                0.00    0.04       1/1           Ascent [7]
+                0.01    0.00       1/2           GenerateCandidates [15]
+                0.00    0.00       3/105         printff [47]
+                0.00    0.00       1/3           ResetCandidateSet [52]
+                0.00    0.00       1/1           ReadPenalties [66]
+                0.00    0.00       1/1           ReadCandidates [64]
+                0.00    0.00       1/1           CandidateReport [58]
+-----------------------------------------------
+                0.00    0.04       1/1           CreateCandidateSet [6]
+[7]      3.3    0.00    0.04       1         Ascent [7]
+                0.02    0.01    1844/1844        Minimum1TreeCost.constprop.0 [11]
+                0.01    0.00       1/2           GenerateCandidates [15]
+                0.00    0.00       2/2           Minimum1TreeCost [32]
+-----------------------------------------------
+                0.00    0.00    1162/9428554     Make4OptMove [29]
+                0.00    0.00   21599/9428554     Make5OptMove [24]
+                0.00    0.00  390525/9428554     FindTour [2]
+                0.00    0.00  995741/9428554     BridgeGain [25]
+                0.03    0.00 8019527/9428554     Best5OptMove [4]
+[8]      2.6    0.03    0.00 9428554         Between_SL [8]
+-----------------------------------------------
+                0.03    0.00 1845844/1845844     Best5OptMove.c.5279a753 [3]
+[9]      2.6    0.03    0.00 1845844         HeapSiftDown [9]
+-----------------------------------------------
+                0.03    0.00    1002/1002        FindTour [2]
+[10]     2.6    0.03    0.00    1002         ChooseInitialTour [10]
+                0.00    0.00 3710577/3710577     FixedOrCommonCandidates [36]
+-----------------------------------------------
+                0.02    0.01    1844/1844        Ascent [7]
+[11]     2.6    0.02    0.01    1844         Minimum1TreeCost.constprop.0 [11]
+                0.01    0.00    1844/1846        MinimumSpanningTree [21]
+-----------------------------------------------
+                0.00    0.00     111/425571      BridgeGain [25]
+                0.00    0.00   16220/425571      Make3OptMove [30]
+                0.00    0.00   19348/425571      Make4OptMove [29]
+                0.01    0.00  107441/425571      Best5OptMove [4]
+                0.01    0.00  119482/425571      FindTour [2]
+                0.01    0.00  162969/425571      Make5OptMove [24]
+[12]     2.0    0.02    0.00  425571         Flip_SL [12]
+                0.00    0.00  831362/17538985     C_FUNCTION [5]
+                0.00    0.00  189838/189838      SplitSegment [40]
+-----------------------------------------------
+                0.00    0.02    1001/1001        FindTour [2]
+[13]     1.9    0.00    0.02    1001         MergeWithTourEAX [13]
+                0.00    0.02    1001/1001        MergeWithTourCLARIST [14]
+                0.00    0.00    1305/1305        EAXCore [26]
+                0.00    0.00     304/304         SetSucFromBestAdj [46]
+-----------------------------------------------
+                0.00    0.02    1001/1001        MergeWithTourEAX [13]
+[14]     1.5    0.00    0.02    1001         MergeWithTourCLARIST [14]
+                0.01    0.00     678/678         reduce_path_tour1 [22]
+                0.01    0.00 2006004/17538985     C_FUNCTION [5]
+                0.00    0.00     678/678         tag_all_components [44]
+                0.00    0.00     652/652         MergeWithTourIPT [45]
+-----------------------------------------------
+                0.01    0.00       1/2           Ascent [7]
+                0.01    0.00       1/2           CreateCandidateSet [6]
+[15]     1.4    0.01    0.01       2         GenerateCandidates [15]
+                0.00    0.00  352511/848103      D_FUNCTION [23]
+                0.00    0.00 2006004/11050496     c_EUC_2D [18]
+                0.00    0.00  354925/473775      IsPossibleCandidate [38]
+                0.00    0.00       2/2           AddTourCandidates [54]
+                0.00    0.00       1/3           ResetCandidateSet [52]
+                0.00    0.00       1/1           SymmetrizeCandidateSet [68]
+-----------------------------------------------
+                0.00    0.00     302/348813      Minimum1TreeCost [32]
+                0.01    0.00  348511/348813      LinKernighan.c.34a1aa7c [17]
+[16]     0.9    0.01    0.00  348813         Connect [16]
+                0.00    0.00   31205/848103      D_FUNCTION [23]
+                0.00    0.00  113406/11050496     c_EUC_2D [18]
+-----------------------------------------------
+                                                 <spontaneous>
+[17]     0.9    0.00    0.01                 LinKernighan.c.34a1aa7c [17]
+                0.01    0.00  348511/348813      Connect [16]
+-----------------------------------------------
+                0.00    0.00  113406/11050496     Connect [16]
+                0.00    0.00  352524/11050496     BridgeGain [25]
+                0.00    0.00  805270/11050496     FindTour [2]
+                0.00    0.00 1003002/11050496     Best5OptMove.c.5279a753 [3]
+                0.00    0.00 2006004/11050496     GenerateCandidates [15]
+                0.01    0.00 6770290/11050496     Best5OptMove [4]
+[18]     0.9    0.01    0.00 11050496         c_EUC_2D [18]
+-----------------------------------------------
+                0.00    0.00    2002/850105      Distance.c.fbc9ed6e [31]
+                0.01    0.00  848103/850105      D_FUNCTION [23]
+[19]     0.9    0.01    0.00  850105         Distance_EUC_2D [19]
+-----------------------------------------------
+                0.01    0.00   67705/67705       FindTour [2]
+[20]     0.9    0.01    0.00   67705         StoreTour [20]
+                0.00    0.00  706908/1777615     Activate [37]
+-----------------------------------------------
+                0.00    0.00       2/1846        Minimum1TreeCost [32]
+                0.01    0.00    1844/1846        Minimum1TreeCost.constprop.0 [11]
+[21]     0.9    0.01    0.00    1846         MinimumSpanningTree [21]
+-----------------------------------------------
+                0.01    0.00     678/678         MergeWithTourCLARIST [14]
+[22]     0.9    0.01    0.00     678         reduce_path_tour1 [22]
+-----------------------------------------------
+                0.00    0.00   31205/848103      Connect [16]
+                0.00    0.00  229062/848103      Best5OptMove.c.5279a753 [3]
+                0.00    0.00  235325/848103      C_FUNCTION [5]
+                0.00    0.00  352511/848103      GenerateCandidates [15]
+[23]     0.9    0.00    0.01  848103         D_FUNCTION [23]
+                0.01    0.00  848103/850105      Distance_EUC_2D [19]
+-----------------------------------------------
+                0.00    0.01   53816/53816       Best5OptMove [4]
+[24]     0.8    0.00    0.01   53816         Make5OptMove [24]
+                0.01    0.00  162969/425571      Flip_SL [12]
+                0.00    0.00   21599/9428554     Between_SL [8]
+-----------------------------------------------
+                0.00    0.00    6634/6634        FindTour [2]
+[25]     0.4    0.00    0.00    6634         BridgeGain [25]
+                0.00    0.00  995741/9428554     Between_SL [8]
+                0.00    0.00  396431/17538985     C_FUNCTION [5]
+                0.00    0.00  352524/11050496     c_EUC_2D [18]
+                0.00    0.00     111/425571      Flip_SL [12]
+                0.00    0.00  116353/4890679     RestoreTour [35]
+                0.00    0.00    6634/212261      AddCandidate.constprop.1 [39]
+-----------------------------------------------
+                0.00    0.00    1305/1305        MergeWithTourEAX [13]
+[26]     0.4    0.00    0.00    1305         EAXCore [26]
+                0.00    0.00 1307610/17538985     C_FUNCTION [5]
+-----------------------------------------------
+                                                 <spontaneous>
+[27]     0.4    0.00    0.00                 Best3OptMove.c.aebbe06c [27]
+                0.00    0.00   36955/36955       TryExchange [28]
+                0.00    0.00    5103/17538985     C_FUNCTION [5]
+                0.00    0.00    3330/5276        HeapPush [41]
+-----------------------------------------------
+                0.00    0.00   36955/36955       Best3OptMove.c.aebbe06c [27]
+[28]     0.4    0.00    0.00   36955         TryExchange [28]
+                0.00    0.00 1182560/17538985     C_FUNCTION [5]
+-----------------------------------------------
+                0.00    0.00       2/9674        FindTour [2]
+                0.00    0.00    9672/9674        Best5OptMove [4]
+[29]     0.1    0.00    0.00    9674         Make4OptMove [29]
+                0.00    0.00   19348/425571      Flip_SL [12]
+                0.00    0.00    1162/9428554     Between_SL [8]
+-----------------------------------------------
+                0.00    0.00       3/12844       FindTour [2]
+                0.00    0.00   12841/12844       Best5OptMove [4]
+[30]     0.1    0.00    0.00   12844         Make3OptMove [30]
+                0.00    0.00   16220/425571      Flip_SL [12]
+-----------------------------------------------
+                                                 <spontaneous>
+[31]     0.0    0.00    0.00                 Distance.c.fbc9ed6e [31]
+                0.00    0.00    2002/850105      Distance_EUC_2D [19]
+                0.00    0.00       8/16          ReadLine [48]
+                0.00    0.00       1/2           HeapMake [55]
+-----------------------------------------------
+                0.00    0.00       2/2           Ascent [7]
+[32]     0.0    0.00    0.00       2         Minimum1TreeCost [32]
+                0.00    0.00       2/1846        MinimumSpanningTree [21]
+                0.00    0.00     302/348813      Connect [16]
+-----------------------------------------------
+                                                 <spontaneous>
+[33]     0.0    0.00    0.00                 Best2OptMove.c.ad70d259 [33]
+                0.00    0.00    5103/17538985     C_FUNCTION [5]
+-----------------------------------------------
+                0.00    0.00       7/7           FindTour [2]
+[34]     0.0    0.00    0.00       7         AdjustCandidateSet [34]
+                0.00    0.00      25/17538985     C_FUNCTION [5]
+-----------------------------------------------
+                0.00    0.00  116353/4890679     BridgeGain [25]
+                0.00    0.00  120266/4890679     FindTour [2]
+                0.00    0.00 4654060/4890679     Best5OptMove [4]
+[35]     0.0    0.00    0.00 4890679         RestoreTour [35]
+-----------------------------------------------
+                0.00    0.00 3710577/3710577     ChooseInitialTour [10]
+[36]     0.0    0.00    0.00 3710577         FixedOrCommonCandidates [36]
+-----------------------------------------------
+                0.00    0.00  706908/1777615     StoreTour [20]
+                0.00    0.00 1070707/1777615     FindTour [2]
+[37]     0.0    0.00    0.00 1777615         Activate [37]
+-----------------------------------------------
+                0.00    0.00   52264/473775      GetTime.c.4861de94 [171]
+                0.00    0.00   66586/473775      ResetCandidateSet [52]
+                0.00    0.00  354925/473775      GenerateCandidates [15]
+[38]     0.0    0.00    0.00  473775         IsPossibleCandidate [38]
+-----------------------------------------------
+                0.00    0.00    6634/212261      BridgeGain [25]
+                0.00    0.00  205627/212261      FindTour [2]
+[39]     0.0    0.00    0.00  212261         AddCandidate.constprop.1 [39]
+-----------------------------------------------
+                0.00    0.00  189838/189838      Flip_SL [12]
+[40]     0.0    0.00    0.00  189838         SplitSegment [40]
+-----------------------------------------------
+                0.00    0.00    1946/5276        Best4OptMove.c.57e3effe [87]
+                0.00    0.00    3330/5276        Best3OptMove.c.aebbe06c [27]
+[41]     0.0    0.00    0.00    5276         HeapPush [41]
+-----------------------------------------------
+                0.00    0.00    1656/1656        tag_all_components [44]
+[42]     0.0    0.00    0.00    1656         tag_one_component [42]
+-----------------------------------------------
+                0.00    0.00    1002/1002        Excludable.c.a5a446b8 [156]
+[43]     0.0    0.00    0.00    1002         fscanint [43]
+-----------------------------------------------
+                0.00    0.00     678/678         MergeWithTourCLARIST [14]
+[44]     0.0    0.00    0.00     678         tag_all_components [44]
+                0.00    0.00    1656/1656        tag_one_component [42]
+-----------------------------------------------
+                0.00    0.00     652/652         MergeWithTourCLARIST [14]
+[45]     0.0    0.00    0.00     652         MergeWithTourIPT [45]
+-----------------------------------------------
+                0.00    0.00     304/304         MergeWithTourEAX [13]
+[46]     0.0    0.00    0.00     304         SetSucFromBestAdj [46]
+-----------------------------------------------
+                0.00    0.00       1/105         CandidateReport [58]
+                0.00    0.00       1/105         ReadParameters [65]
+                0.00    0.00       1/105         ReadProblem [67]
+                0.00    0.00       1/105         GeoConversion.c.e2f3a8b1 [170]
+                0.00    0.00       2/105         Distance_SPECIAL.c.fec6977f [147]
+                0.00    0.00       3/105         CreateCandidateSet [6]
+                0.00    0.00       4/105         main [1]
+                0.00    0.00       4/105         PrintStatistics [63]
+                0.00    0.00       7/105         Connect.c.9bc7b37f [110]
+                0.00    0.00       9/105         WriteTour [49]
+                0.00    0.00       9/105         GreedyTour.c.ba22d4d6 [172]
+                0.00    0.00      13/105         PrintParameters [62]
+                0.00    0.00      14/105         FindTour [2]
+                0.00    0.00      36/105         ChooseInitialTour.c.10aad41b [106]
+[47]     0.0    0.00    0.00     105         printff [47]
+-----------------------------------------------
+                0.00    0.00       8/16          ReadParameters [65]
+                0.00    0.00       8/16          Distance.c.fbc9ed6e [31]
+[48]     0.0    0.00    0.00      16         ReadLine [48]
+-----------------------------------------------
+                0.00    0.00       2/9           main [1]
+                0.00    0.00       7/9           FindTour [2]
+[49]     0.0    0.00    0.00       9         WriteTour [49]
+                0.00    0.00       9/105         printff [47]
+-----------------------------------------------
+                0.00    0.00       1/8           main [1]
+                0.00    0.00       7/8           FindTour [2]
+[50]     0.0    0.00    0.00       8         RecordBetterTour [50]
+-----------------------------------------------
+                0.00    0.00       3/3           CreateQuadrantCandidateSet.c.6715b5bc [120]
+[51]     0.0    0.00    0.00       3         GetFileName [51]
+-----------------------------------------------
+                0.00    0.00       1/3           CreateCandidateSet [6]
+                0.00    0.00       1/3           GenerateCandidates [15]
+                0.00    0.00       1/3           FindTour [2]
+[52]     0.0    0.00    0.00       3         ResetCandidateSet [52]
+                0.00    0.00   66586/473775      IsPossibleCandidate [38]
+-----------------------------------------------
+                0.00    0.00       1/3           main [1]
+                0.00    0.00       2/3           AllocateStructures [57]
+[53]     0.0    0.00    0.00       3         SRandom [53]
+-----------------------------------------------
+                0.00    0.00       2/2           GenerateCandidates [15]
+[54]     0.0    0.00    0.00       2         AddTourCandidates [54]
+-----------------------------------------------
+                0.00    0.00       1/2           AllocateStructures [57]
+                0.00    0.00       1/2           Distance.c.fbc9ed6e [31]
+[55]     0.0    0.00    0.00       2         HeapMake [55]
+-----------------------------------------------
+                0.00    0.00       1/1           AllocateStructures [57]
+[56]     0.0    0.00    0.00       1         AllocateSegments [56]
+-----------------------------------------------
+                0.00    0.00       1/1           main [1]
+[57]     0.0    0.00    0.00       1         AllocateStructures [57]
+                0.00    0.00       2/3           SRandom [53]
+                0.00    0.00       1/2           HeapMake [55]
+                0.00    0.00       1/1           AllocateSegments [56]
+-----------------------------------------------
+                0.00    0.00       1/1           CreateCandidateSet [6]
+[58]     0.0    0.00    0.00       1         CandidateReport [58]
+                0.00    0.00       1/105         printff [47]
+-----------------------------------------------
+                0.00    0.00       1/1           Excludable.c.a5a446b8 [156]
+[59]     0.0    0.00    0.00       1         CheckSpecificationPart [59]
+-----------------------------------------------
+                0.00    0.00       1/1           Exclude.c.06da42d5 [158]
+[60]     0.0    0.00    0.00       1         CreateNodes [60]
+-----------------------------------------------
+                0.00    0.00       1/1           main [1]
+[61]     0.0    0.00    0.00       1         GetTime [61]
+-----------------------------------------------
+                0.00    0.00       1/1           Distance_SPECIAL.c.fec6977f [147]
+[62]     0.0    0.00    0.00       1         PrintParameters [62]
+                0.00    0.00      13/105         printff [47]
+-----------------------------------------------
+                0.00    0.00       1/1           main [1]
+[63]     0.0    0.00    0.00       1         PrintStatistics [63]
+                0.00    0.00       4/105         printff [47]
+-----------------------------------------------
+                0.00    0.00       1/1           CreateCandidateSet [6]
+[64]     0.0    0.00    0.00       1         ReadCandidates [64]
+-----------------------------------------------
+                0.00    0.00       1/1           main [1]
+[65]     0.0    0.00    0.00       1         ReadParameters [65]
+                0.00    0.00       8/16          ReadLine [48]
+                0.00    0.00       1/105         printff [47]
+-----------------------------------------------
+                0.00    0.00       1/1           CreateCandidateSet [6]
+[66]     0.0    0.00    0.00       1         ReadPenalties [66]
+-----------------------------------------------
+                0.00    0.00       1/1           main [1]
+[67]     0.0    0.00    0.00       1         ReadProblem [67]
+                0.00    0.00       1/105         printff [47]
+-----------------------------------------------
+                0.00    0.00       1/1           GenerateCandidates [15]
+[68]     0.0    0.00    0.00       1         SymmetrizeCandidateSet [68]
+-----------------------------------------------
+                0.00    0.00       1/1           main [1]
+[69]     0.0    0.00    0.00       1         UpdateStatistics [69]
+-----------------------------------------------
+
+Index by function name
+
+  [37] Activate (Activate.c)  [36] FixedOrCommonCandidates (FixedOrCommonCandidates.c) [65] ReadParameters (ReadParameters.c)
+  [39] AddCandidate.constprop.1 (AddCandidate.c) [12] Flip_SL (Flip_SL.c) [66] ReadPenalties (ReadPenalties.c)
+  [54] AddTourCandidates (AddTourCandidates.c) [15] GenerateCandidates (GenerateCandidates.c) [67] ReadProblem (ReadProblem.c)
+  [34] AdjustCandidateSet (AdjustCandidateSet.c) [51] GetFileName (ReadParameters.c) [50] RecordBetterTour (RecordBetterTour.c)
+  [56] AllocateSegments (AllocateStructures.c) [61] GetTime (GetTime.c) [52] ResetCandidateSet (ResetCandidateSet.c)
+  [57] AllocateStructures (AllocateStructures.c) [55] HeapMake (Heap.c) [35] RestoreTour (RestoreTour.c)
+   [7] Ascent (Ascent.c)      [41] HeapPush (EAX.c)       [53] SRandom (Random.c)
+   [4] Best5OptMove            [9] HeapSiftDown (Heap.c)  [46] SetSucFromBestAdj (EAX.c)
+   [3] Best5OptMove.c.5279a753 [38] IsPossibleCandidate (IsPossibleCandidate.c) [40] SplitSegment (Flip_SL.c)
+   [8] Between_SL (Between_SL.c) [30] Make3OptMove (Make3OptMove.c) [20] StoreTour (StoreTour.c)
+  [25] BridgeGain (BridgeGain.c) [29] Make4OptMove (Make4OptMove.c) [68] SymmetrizeCandidateSet (SymmetrizeCandidateSet.c)
+   [5] C_FUNCTION             [24] Make5OptMove (Make5OptMove.c) [28] TryExchange (EAX.c)
+  [58] CandidateReport (CandidateReport.c) [14] MergeWithTourCLARIST (MergeWithTourCLARIST.c) [69] UpdateStatistics (Statistics.c)
+  [59] CheckSpecificationPart (ReadProblem.c) [13] MergeWithTourEAX [49] WriteTour (WriteTour.c)
+  [10] ChooseInitialTour (ChooseInitialTour.c) [45] MergeWithTourIPT [18] c_EUC_2D
+  [16] Connect (Connect.c)    [32] Minimum1TreeCost (Minimum1TreeCost.c) [43] fscanint (fscanint.c)
+   [6] CreateCandidateSet (CreateCandidateSet.c) [11] Minimum1TreeCost.constprop.0 (Minimum1TreeCost.c) [47] printff (printff.c)
+  [60] CreateNodes (ReadProblem.c) [21] MinimumSpanningTree (MinimumSpanningTree.c) [22] reduce_path_tour1 (MergeWithTourCLARIST.c)
+  [23] D_FUNCTION             [62] PrintParameters (PrintParameters.c) [44] tag_all_components (MergeWithTourCLARIST.c)
+  [19] Distance_EUC_2D        [63] PrintStatistics (Statistics.c) [42] tag_one_component (MergeWithTourCLARIST.c)
+  [26] EAXCore (EAX.c)        [64] ReadCandidates (ReadCandidates.c)
+   [2] FindTour (FindTour.c)  [48] ReadLine (ReadLine.c)

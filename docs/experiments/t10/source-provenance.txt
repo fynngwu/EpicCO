@@ -1,0 +1,10 @@
+Server-pinned archive
+c012c1dcf662ee054f1b16722378223e5b4cbffecaccd451e75c62012d0d15ac  common/tsp-baseline/LKH-2.0.12.tgz
+Archive returned by the publisher URL on the experiment day
+f84e50571401186257dc20f72f6d748f028d7dc21d8db1768dcc9ab7a5f4c2bd  /tmp/tmp.E03tQZAOyH/current.tgz
+Directory diff (pinned then publisher URL)
+Files /tmp/tmp.E03tQZAOyH/pinned/LKH-2.0.12/README.txt and /tmp/tmp.E03tQZAOyH/current/LKH-2.0.12/README.txt differ
+Files /tmp/tmp.E03tQZAOyH/pinned/LKH-2.0.12/SRC/INCLUDE/LKH.h and /tmp/tmp.E03tQZAOyH/current/LKH-2.0.12/SRC/INCLUDE/LKH.h differ
+Files /tmp/tmp.E03tQZAOyH/pinned/LKH-2.0.12/SRC/LKHmain.c and /tmp/tmp.E03tQZAOyH/current/LKH-2.0.12/SRC/LKHmain.c differ
+Files /tmp/tmp.E03tQZAOyH/pinned/LKH-2.0.12/SRC/MergeTourWithBestTour.c and /tmp/tmp.E03tQZAOyH/current/LKH-2.0.12/SRC/MergeTourWithBestTour.c differ
+Files /tmp/tmp.E03tQZAOyH/pinned/LKH-2.0.12/SRC/ReadParameters.c and /tmp/tmp.E03tQZAOyH/current/LKH-2.0.12/SRC/ReadParameters.c differ

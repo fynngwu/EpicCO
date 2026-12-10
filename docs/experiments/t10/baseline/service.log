@@ -1,0 +1,5 @@
+2026-12-10T09:53:02+0800 Wu systemd[2714]: Started T10 official LKH CPU baseline.
+2026-12-10T09:53:05+0800 Wu bash[616741]: runs to do: 10 (already done: 0), core-seconds: 12607
+2026-12-10T10:00:02+0800 Wu bash[616741]: chunk 1/1 done
+2026-12-10T10:00:02+0800 Wu bash[616741]: FINAL_EVAL_DONE
+2026-12-10T10:00:02+0800 Wu systemd[2714]: epicco-t10-stock.service: Consumed 16min 12.987s CPU time.

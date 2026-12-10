@@ -1,0 +1,6 @@
+instance,n,profile_wall_s,gprof_sample_s,best_opt_move_self_s,best_opt_move_sample_pct,distance_and_cost_self_s,distance_and_cost_sample_pct,generate_candidates_self_s,generate_candidates_sample_pct,merge_selected_self_s,merge_selected_sample_pct
+pr1002,1002,2.260518686991418,1.15,0.8,69.57,0.08,6.96,0.01,0.87,0.0,0.0
+d1655,1655,12.947031663003145,6.39,3.81,59.63,0.81,12.67,0.02,0.31,0.12,1.88
+pcb3038,3038,78.23160472299787,42.85,25.86,60.36,5.67,13.23,0.08,0.19,0.69,1.61
+fnl4461,4461,116.95569002299453,63.88,31.14,48.76,9.53,14.93,0.13,0.2,1.7,2.66
+rl5934,5934,202.3885760740086,109.49,53.87,49.2,17.15,15.66,0.2,0.18,3.07,2.8

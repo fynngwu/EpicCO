@@ -1,0 +1,2 @@
+2026-12-10T09:58:12+0800 Wu systemd[2714]: Started T10 profiling after the baseline exits.
+2026-12-10T10:03:29+0800 Wu systemd[2714]: epicco-t10-gprof.service: Consumed 7min 3.035s CPU time.

@@ -1,0 +1,21 @@
+{
+  "problem": "tsp",
+  "pool": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t10-stock/pool",
+  "out": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t10-stock/baseline",
+  "arms": {
+    "lkh2-stock": {
+      "tree": "/home/wufy/epicco-research/common/tsp-baseline/LKH-2.0.12"
+    }
+  },
+  "suites": {
+    "tsplib-t10": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t10-stock/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t10-stock/bks.json",
+      "seeds": [
+        1
+      ]
+    }
+  },
+  "tag": "t10-stock",
+  "chunk": 10
+}
