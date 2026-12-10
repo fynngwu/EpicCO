@@ -96,9 +96,13 @@ def size(path):
     return len(parse(path))
 
 
-def time_limit(n):
+def time_limit(n, config=None):
     """End-to-end solver wall-clock budget in seconds."""
-    return 0.4 * n
+    config = config or {}
+    limit = float(config.get("wall_budget_s", 0.4 * n)) * float(config.get("time_scale", 1.0))
+    if not math.isfinite(limit) or limit <= 0:
+        raise ValueError("expected a finite, positive TSP wall-clock budget")
+    return limit
 
 
 def validate_instance(path, lo, hi):
@@ -148,10 +152,16 @@ def run_cmd(bindir, inst_path, sol_path, T, seed, opts=None):
         raise ValueError("LKH parameter paths must fit on one line")
     if "$" in str(solution):
         raise ValueError("LKH expands $ in tour output paths")
+    runs = (opts or {}).get("lkh_runs", 1)
+    if type(runs) is not int or not 1 <= runs < 2**31:
+        raise ValueError("lkh_runs must be a positive integer in LKH's range")
+    # The native multi-run arm shares preprocessing and keeps publishing global improvements.
+    multi_run = f"TOTAL_TIME_LIMIT = {T:.12g}\nSTOP_AT_OPTIMUM = NO\n" if runs > 1 else ""
     params = solution.with_name(solution.name + ".par")
     params.write_text(
         f"PROBLEM_FILE = {instance}\nTOUR_FILE = {solution}\nOUTPUT_TOUR_FILE = {solution}\n"
-        f"RUNS = 1\nSEED = {seed:d}\nTIME_LIMIT = {T:.12g}\nTRACE_LEVEL = 1\n",
+        f"RUNS = {runs:d}\nSEED = {seed:d}\nTIME_LIMIT = {T:.12g}\nTRACE_LEVEL = 1\n"
+        f"{multi_run}",
         encoding="utf-8",
     )
     solution.unlink(missing_ok=True)

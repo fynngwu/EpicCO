@@ -124,6 +124,8 @@ Use a separate campaign and evaluation protocol for performance measurements.
 
 ## Formal TSP protocol
 
+For the frozen large-instance T12 benchmark, use the [T12 protocol and setup instructions](docs/experiments/T12-report.zh-CN.md).
+
 Run `python3 framework/prepare_tsp_experiment.py` with `SE_ROOT` set and `SE_POOL`
 pointing to the intended local Pool. It downloads SHA-256-pinned TSPLIB files and prepares
 10 development and 10 held-out instances, with two of each in bands 100–149, 150–249,

@@ -2,11 +2,13 @@
 # Local operator commands for a formal TSP development campaign.
 set -euo pipefail
 
-usage() { echo "usage: $0 {start|stop|status|logs} <campaign>" >&2; exit 2; }
-[[ $# == 2 && $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || usage
+usage() { echo "usage: $0 {start|stop|status|logs} <campaign> [t12]" >&2; exit 2; }
+[[ $# == 2 || ( $# == 3 && $3 == t12 ) ]] || usage
+[[ $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || usage
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 action=$1
 name=$2
+profile=${3:-formal}
 data="$repo/common/tsp-baseline"
 export SE_ROOT="$data/experiments/$name"
 export SE_POOL="$SE_ROOT/pool"
@@ -15,6 +17,11 @@ cd "$repo"
 
 case "$action" in
 start)
+    if [[ "$profile" == t12 && ! -d "$camp" ]]; then
+        test -f "$data/t12/development/task.json" || {
+            echo "Stage T12 with python3 framework/prepare_tsp_t12.py development" >&2; exit 1;
+        }
+    fi
     umask 077
     mkdir -p "$SE_POOL" "$SE_ROOT/common"
     exec 9>"$SE_ROOT/launch.lock"
@@ -38,15 +45,23 @@ start)
     done
 
     if [[ ! -d "$camp" ]]; then
-        python3 framework/setup_camp.py "$name" framework/tasks/tsp_lkh2_formal.json --no-fresh \
-            "upstream=$data/LKH-2.0.12" "train_dir=$data/t06/development/instances" \
-            "bks=$data/t06/development/bks.json" "gpu_slots=$SE_POOL_CUDA_SLOTS" \
+        task=framework/tasks/tsp_lkh2_formal.json
+        paths=("upstream=$data/LKH-2.0.12" "train_dir=$data/t06/development/instances"
+               "bks=$data/t06/development/bks.json")
+        if [[ "$profile" == t12 ]]; then
+            task="$data/t12/development/task.json"
+            paths=()
+        fi
+        python3 framework/setup_camp.py "$name" "$task" --no-fresh "${paths[@]}" \
+            "gpu_slots=$SE_POOL_CUDA_SLOTS" \
             "gpu_mps=$([[ $SE_POOL_CUDA_MPS == 1 ]] && echo true || echo false)"
     else
-        python3 - "$camp/camp.json" <<'PY'
+        python3 - "$camp/camp.json" "$profile" <<'PY'
 import json, os, sys
 from pathlib import Path
 camp = json.loads(Path(sys.argv[1]).read_text())
+if (camp.get("dataset") == "tsp-lkh2-t12-v1") != (sys.argv[2] == "t12"):
+    sys.exit("Resume with the original dataset profile or use a new campaign name.")
 expected = (int(os.environ["SE_POOL_CUDA_SLOTS"]), os.environ["SE_POOL_CUDA_MPS"] == "1")
 if (camp.get("gpu_slots", 1), camp.get("gpu_mps", False)) != expected:
     sys.exit("Resume with the original GPU policy or use a new campaign name.")

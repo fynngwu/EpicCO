@@ -146,6 +146,8 @@ class Judge:
         return "4: n>=%d" % q[2]
 
     def tl(self, n):
+        if self.P.NAME == "tsp":
+            return self.P.time_limit(n, self.C)
         return self.P.time_limit(n) * float(self.C.get("time_scale", 1.0))
 
     # ── persistence ──────────────────────────────────────────────────────────
@@ -176,6 +178,8 @@ class Judge:
         if self.P.NAME == "tsp":
             scale = float(self.C.get("time_scale", 1.0))
             h = f"{h}.{tsp_protocol.PROTOCOL}.{scale:.17g}"
+            if "wall_budget_s" in self.C:
+                h += f".wall{float(self.C['wall_budget_s']):.17g}"
             slots, mps = self.gpu_policy
             if self.gpu_policy != (1, False):
                 h += f".gpu{slots}.mps{int(mps)}"
@@ -2093,6 +2097,7 @@ class Judge:
 
     # ── setup-time commands ──────────────────────────────────────────────────
     def calib(self, seeds=(1, 2, 3)):
+        seeds = tuple(self.C.get("calibration_seeds", seeds))
         if self.C.get("v4") and len(self.C["v4"].get("base_seeds", [])) > 3:
             seeds = tuple(self.C["v4"]["base_seeds"])      # the original's baseline = the calibration runs
         v0 = self.priv / "versions" / "v0" / "src"

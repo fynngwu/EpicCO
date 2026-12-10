@@ -12,6 +12,8 @@ spec = {
 }
 Resumable: finished (arm, suite, instance, seed) runs are skipped. Results: <out>/results.jsonl, one JSON per run:
 {"arm","suite","name","n","seed","T","elapsed","ok","cost","msg","trace":[[t,cost],...]}.
+TSP suites also support wall_budget_s and instance_hashes (name -> SHA-256).
+TSP arms can override suite opts, such as lkh_runs, without changing the common budget.
 """
 import hashlib
 import importlib
@@ -55,8 +57,23 @@ def main():
     spec = json.loads(Path(sys.argv[1]).read_text())
     P = importlib.import_module("problems." + spec["problem"])
     tsp_wall = P.NAME == "tsp"
+    pool = spec.get("pool", SE + "/pool")
+    if spec.get("exclusive_pool"):
+        workers = list(poolclient.live_workers(pool))
+        if (len(workers) != 1 or workers[0]["free"] + workers[0]["live"] != 1
+                or workers[0]["gpu_slots"] > 1 or workers[0]["gpu_mps"]):
+            sys.exit("Expected one live Pool worker with one CPU slot, at most one GPU slot and MPS disabled.")
     references = {name: json.loads(Path(s["bks"]).read_text()) for name, s in spec["suites"].items()
                   if tsp_wall and s.get("bks")}
+    if tsp_wall:
+        for name, suite in spec["suites"].items():
+            if "instance_hashes" not in suite:
+                continue
+            files = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest()
+                     for p in Path(suite["dir"]).glob(P.INSTANCE_GLOB)}
+            if (not files or files != suite["instance_hashes"]
+                    or files.keys() != references.get(name, {}).keys()):
+                sys.exit(f"TSP suite {name} differs from its frozen instances or reference list.")
     IO = getattr(P, "io_slack", None) or (lambda p: 0.0)    # seconds on top of the time limit for reading the instance
     out = Path(spec["out"])
     (out / "runs").mkdir(parents=True, exist_ok=True)
@@ -68,8 +85,8 @@ def main():
             try:
                 r = json.loads(line)
                 if tsp_wall:
-                    scale = float(spec["suites"][r["suite"]].get("time_scale", 1.0))
-                    if r.get("protocol") != tsp_protocol.PROTOCOL or r["T"] != P.time_limit(r["n"]) * scale:
+                    if (r.get("protocol") != tsp_protocol.PROTOCOL
+                            or r["T"] != P.time_limit(r["n"], spec["suites"][r["suite"]])):
                         sys.exit("TSP results use a different clock or budget. Choose a fresh output directory.")
                 done.add((r["arm"], r["suite"], r["name"], r["seed"]))
             except Exception:
@@ -77,16 +94,22 @@ def main():
     env = dict(os.environ)
     env["PATH"] = (spec.get("toolchain_bin") or os.environ.get("SE_TOOLCHAIN_BIN", "/opt/epicco/toolchain/bin")) + ":" + env.get("PATH", "")
     arms = {}
+    tsp_builds = {}
     for name, a in spec["arms"].items():
         if "tree" in a:
-            h = hashlib.sha1(str(Path(a["tree"]).resolve()).encode()).hexdigest()[:10]
-            b = out / "bin" / (name + "_" + h)
+            tree = Path(a["tree"]).resolve()
+            h = hashlib.sha1(str(tree).encode()).hexdigest()[:10]
+            b = tsp_builds.get(tree, out / "bin" / (name + "_" + h))
             if not (b / "solver").exists():
                 b.mkdir(parents=True, exist_ok=True)
                 r = subprocess.run(["bash", "-c", P.BUILD, "build", str(b)], cwd=a["tree"], env=env, capture_output=True, text=True)
                 if r.returncode != 0:
                     sys.exit("build of arm %s failed:\n%s" % (name, (r.stdout + r.stderr)[-3000:]))
             arms[name] = {"bindir": str(b)}
+            if tsp_wall and "opts" in a:
+                arms[name]["opts"] = a["opts"]
+            if tsp_wall:
+                tsp_builds[tree] = b
         else:
             arms[name] = a
     jobs, meta = [], []
@@ -101,10 +124,13 @@ def main():
                 continue
             if s.get("only") and f.stem not in s["only"]:
                 continue
-            T = P.time_limit(n) * float(s.get("time_scale", 1.0))
+            T = P.time_limit(n, s) if tsp_wall else P.time_limit(n) * float(s.get("time_scale", 1.0))
             for aname, a in arms.items():
                 if s.get("arms") and aname not in s["arms"]:
                     continue
+                opts = s.get("opts", {})
+                if tsp_wall:
+                    opts = {**opts, **a.get("opts", {})}
                 for seed in s["seeds"]:
                     if (aname, sname, f.stem, seed) in done:
                         continue
@@ -114,13 +140,13 @@ def main():
                         cmd = [x.replace("{inst}", str(f)).replace("{sol}", sol).replace("{T}", "%.2f" % T).replace("{seed}", str(seed))
                                .replace("{n}", str(n)) for x in a["cmd"]]
                     else:
-                        cmd = P.run_cmd(a["bindir"], str(f), sol, T, seed, s.get("opts", {}))
+                        cmd = P.run_cmd(a["bindir"], str(f), sol, T, seed, opts)
                     jobs.append({"cmd": cmd, "cwd": str(out / "runs"), "timeout": T * float(a.get("timeout_factor", 1.0)) + 180 + IO(str(f)), "stdout": log,
                                  "env": a.get("env", {}), "gpu": bool(a.get("gpu")) or
                                  ("bindir" in a and (Path(a["bindir"]) / ".cuda").is_file())})
                     if tsp_wall:
                         jobs[-1].update(tsp_protocol.job_options(cmd, sol, T))
-                    meta.append((aname, sname, f, n, seed, T, sol, log, s.get("opts", {}), a))
+                    meta.append((aname, sname, f, n, seed, T, sol, log, opts, a))
     first = list(spec.get("suites_first", []))                       # these suites are finished before the others start
     rank = lambda i: 0 if meta[i][1] in first else 1                 # noqa: E731
     order = sorted(range(len(jobs)), key=lambda i: (rank(i), -meta[i][5]))      # then longest first
@@ -128,7 +154,7 @@ def main():
     print("runs to do: %d (already done: %d), core-seconds: %.0f" % (len(jobs), len(done), sum(m[5] for m in meta)), flush=True)
     CH = int(spec.get("chunk", 256))
     for c in range(0, len(jobs), CH):
-        res = poolclient.run_jobs(spec.get("pool", SE + "/pool"), jobs[c:c + CH], prio=int(spec.get("prio", 6)),
+        res = poolclient.run_jobs(pool, jobs[c:c + CH], prio=int(spec.get("prio", 6)),
                                   tag=spec.get("tag", "final"), gpu_policy=(1, False) if tsp_wall else None)
         with open(resf, "a") as fo:
             for (aname, sname, f, n, seed, T, sol, log, opts, a), r in zip(meta[c:c + CH], res):

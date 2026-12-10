@@ -1,0 +1,215 @@
+{
+  "id": "tsp-lkh2-t12-v1",
+  "source_commit": "daa6ee9230fdaea8f4d9b77698638e05566792a0",
+  "stock_release_sha256": "c012c1dcf662ee054f1b16722378223e5b4cbffecaccd451e75c62012d0d15ac",
+  "stock_src_sha256": "284544d074c738dab309ffa8025693446db6467c93591ff4e3675fe50e8e6f7c",
+  "tsplib_archive": {
+    "url": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/ALL_tsp.tar.gz",
+    "sha256": "0b0b9a2958ea0ac7c854bf2589b37b76b38b27bca04815d86489e4d76fa3ac61"
+  },
+  "wall_budget_s": 600,
+  "seeds": {
+    "development": [
+      1,
+      20001,
+      40001
+    ],
+    "test": [
+      120001,
+      140001,
+      160001
+    ]
+  },
+  "baseline_opts": {
+    "lkh2-stock": {
+      "lkh_runs": 1
+    },
+    "lkh2-multi": {
+      "lkh_runs": 10000
+    }
+  },
+  "splits": {
+    "development": [
+      {
+        "name": "d2103",
+        "n": 2103,
+        "member": "d2103.tsp.gz",
+        "sha256": "df39e98c45bdb377085491f5d273abde1634991a71c5b0b43f1cf65d755964b0",
+        "dataset": "TSPLIB95",
+        "bks": 80450
+      },
+      {
+        "name": "eg7146",
+        "dataset": "Waterloo National",
+        "n": 7146,
+        "bks": 172386,
+        "url": "https://www.math.uwaterloo.ca/tsp/world/eg7146.tsp",
+        "sha256": "da62d0f91fe91093bc4eff69c8637c7ab0f68c24dfdc5532b5962fcc35d0d981"
+      },
+      {
+        "name": "ja9847",
+        "dataset": "Waterloo National",
+        "n": 9847,
+        "bks": 491924,
+        "url": "https://www.math.uwaterloo.ca/tsp/world/ja9847.tsp",
+        "sha256": "5845b29c01cece9311a7aa2c37df6bed653b3825ad839adce6f355a894c3304f"
+      },
+      {
+        "name": "rl11849",
+        "n": 11849,
+        "member": "rl11849.tsp.gz",
+        "sha256": "abbfe2a3b9a039e7b86c8b01fcc4644ed2e7dc7a2b20f111392e07c20803386c",
+        "dataset": "TSPLIB95",
+        "bks": 923288
+      },
+      {
+        "name": "rl1889",
+        "n": 1889,
+        "member": "rl1889.tsp.gz",
+        "sha256": "6be6b4e2d3e3a2c4119bd2248ee209d1c6856741291ffa6523e4d7feea94d2f8",
+        "dataset": "TSPLIB95",
+        "bks": 316536
+      },
+      {
+        "name": "rl5915",
+        "n": 5915,
+        "member": "rl5915.tsp.gz",
+        "sha256": "f0a3d2f8ea18e53b1428bab2ad5dd976b887101063371aae092a2ead20eaa899",
+        "dataset": "TSPLIB95",
+        "bks": 565530
+      },
+      {
+        "name": "rl5934",
+        "n": 5934,
+        "member": "rl5934.tsp.gz",
+        "sha256": "9b16ad6a492201fd83dfc739fc37f3948057ccd99707408be350b411e62a9da8",
+        "dataset": "TSPLIB95",
+        "bks": 556045
+      },
+      {
+        "name": "tz6117",
+        "dataset": "Waterloo National",
+        "n": 6117,
+        "bks": 394718,
+        "url": "https://www.math.uwaterloo.ca/tsp/world/tz6117.tsp",
+        "sha256": "45486c69d1c38d653e2c33bf501fabb2bf6061df6d5a9cd331e76408e023063d"
+      },
+      {
+        "name": "u1817",
+        "n": 1817,
+        "member": "u1817.tsp.gz",
+        "sha256": "a91126f8908ae999bd9358ad43bf4b88c7298cdef19c67acbfe9b6819d1d56b0",
+        "dataset": "TSPLIB95",
+        "bks": 57201
+      },
+      {
+        "name": "usa13509",
+        "n": 13509,
+        "member": "usa13509.tsp.gz",
+        "sha256": "f2d7c9f97b9b343b868c72388241e803f099af551e563a10e183778b7e38ada1",
+        "dataset": "TSPLIB95",
+        "bks": 19982859
+      }
+    ],
+    "test": [
+      {
+        "name": "brd14051",
+        "n": 14051,
+        "member": "brd14051.tsp.gz",
+        "sha256": "ddfb0884fef819603869179f887b6a653f945b522c087b95c14a35babc1086ca",
+        "dataset": "TSPLIB95",
+        "bks": 469385
+      },
+      {
+        "name": "ca4663",
+        "dataset": "Waterloo National",
+        "n": 4663,
+        "bks": 1290319,
+        "url": "https://www.math.uwaterloo.ca/tsp/world/ca4663.tsp",
+        "sha256": "032a7837db3b4d70b796280778fa8107db6ee2a2e21bcc4350f4c41f1f614fb8"
+      },
+      {
+        "name": "d15112",
+        "n": 15112,
+        "member": "d15112.tsp.gz",
+        "sha256": "45db9c1bd76685076c5a88f2e0cb3d86da35c2ac6ac027e000ed6cf5d9aca431",
+        "dataset": "TSPLIB95",
+        "bks": 1573084
+      },
+      {
+        "name": "d18512",
+        "n": 18512,
+        "member": "d18512.tsp.gz",
+        "sha256": "a3c9c7cce1821929052cf48a63a08a84cdbea718f5a219ac88d72b68c4357651",
+        "dataset": "TSPLIB95",
+        "bks": 645238
+      },
+      {
+        "name": "fl1400",
+        "n": 1400,
+        "member": "fl1400.tsp.gz",
+        "sha256": "7afc62a19f3c691f13193fbc55865938097071370882174c926aff722db42a7c",
+        "dataset": "TSPLIB95",
+        "bks": 20127
+      },
+      {
+        "name": "fl1577",
+        "n": 1577,
+        "member": "fl1577.tsp.gz",
+        "sha256": "cb473802e29b1f4190980683bd4dd16a12e7fdcf3a80d0448c52fdda27d2e5a5",
+        "dataset": "TSPLIB95",
+        "bks": 22249
+      },
+      {
+        "name": "fl3795",
+        "n": 3795,
+        "member": "fl3795.tsp.gz",
+        "sha256": "cd71aa52a4528e5425f639ade7183addc90b7a97d3809fe3d783449111ce06aa",
+        "dataset": "TSPLIB95",
+        "bks": 28772
+      },
+      {
+        "name": "ida8197",
+        "dataset": "Bonn VLSI",
+        "n": 8197,
+        "bks": 22338,
+        "url": "https://www.math.uwaterloo.ca/tsp/vlsi/ida8197.tsp",
+        "sha256": "82d278285802a3bd742edaf6ff0c4f0418db3e435230b7172fd6fd02faa9ea84"
+      },
+      {
+        "name": "lap7454",
+        "dataset": "Bonn VLSI",
+        "n": 7454,
+        "bks": 19535,
+        "url": "https://www.math.uwaterloo.ca/tsp/vlsi/lap7454.tsp",
+        "sha256": "d0dcf2f9e5ec4b298673b129be4dedfa73ef3f5d5949aa3a5455fae54b88d4bb"
+      },
+      {
+        "name": "xsc6880",
+        "dataset": "Bonn VLSI",
+        "n": 6880,
+        "bks": 21535,
+        "url": "https://www.math.uwaterloo.ca/tsp/vlsi/xsc6880.tsp",
+        "sha256": "a3d243a3395f0017f7f7b869779e1bc9db29e35b91375aab3f812c81663deb66"
+      }
+    ],
+    "reserve": [
+      {
+        "name": "dga9698",
+        "dataset": "Bonn VLSI",
+        "n": 9698,
+        "bks": 27724,
+        "url": "https://www.math.uwaterloo.ca/tsp/vlsi/dga9698.tsp",
+        "sha256": "993a469b3c9c45ca65f283d4c7e99cb52550fd8eddb6709be92718bc66245eed"
+      },
+      {
+        "name": "fea5557",
+        "dataset": "Bonn VLSI",
+        "n": 5557,
+        "bks": 15445,
+        "url": "https://www.math.uwaterloo.ca/tsp/vlsi/fea5557.tsp",
+        "sha256": "6d676099e42b41faa0604a06cf40ebbaeb2198d2cee5941f6f4f88ebd7d2fd82"
+      }
+    ]
+  }
+}
