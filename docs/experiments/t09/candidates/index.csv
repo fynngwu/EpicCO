@@ -1,0 +1,15 @@
+candidate,judge_tree,source_sha256,evaluations,different_source_files
+v3,30b29a8a2676090c,0a57b0daaf92218060cacf89020b94fb38b1d59a0d3e03e1346acd303cd99b39,4,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/ReadParameters.c
+v6,31fe625eaa9cc93e,a976627c393b21a2d3471fe7908351582c83d1b130a66c0b1b6ce8ba3d7d7b8a,7,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v1,33ee8cbe9dd6069a,4e525a3b684bcf28f21771a25803364409c3c4dc6e511b44500bedfa826808a0,1,SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c
+v10,446aa9fbd59da2e4,9fdadbfdb29444f83eb8e0a3b5e5aed744746c07c443403b9a9d02def24a29b0,13,SRC/Distance.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile
+v8,6be21821f7449acf,845e5b59243e2f3d675c6dc95e631437f79c676e8d1497d667127723405faa88,,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v7,92eb5a04472ecd8e,430a2df1a5d1ebde0c50045fd80c2ee3ca6ee8c49da3f2d153feac7e95f74253,8 9,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v0,a437b328f0d0838b,fc1bd843c8be332ca56152c5d1379b0d71394242113d670ec66619d1bf4b8482,,
+v9,b0f23f3cca4cc57d,59d49ab50031a1f4afc235d9a646839403b068686eccf148879c84b60d242baf,12,SRC/Ascent.c SRC/Distance.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v8,b69ef0e85d2ca57d,845e5b59243e2f3d675c6dc95e631437f79c676e8d1497d667127723405faa88,,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v8,db9bc3047f458817,845e5b59243e2f3d675c6dc95e631437f79c676e8d1497d667127723405faa88,11,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v6,de5a4f075641336c,a976627c393b21a2d3471fe7908351582c83d1b130a66c0b1b6ce8ba3d7d7b8a,6,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v8,ef29bd9d29ed60ff,845e5b59243e2f3d675c6dc95e631437f79c676e8d1497d667127723405faa88,10,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/Makefile SRC/ReadParameters.c
+v2,f98f0220f7d88c2a,60c220c7abf8400abf8a21c744ccc0fddb9209d69b8d808eaf2bd8c9ec2f3172,2 3,SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/ReadParameters.c
+v4,fc59cc808215bfd4,bb8d3bce2d44c08e67ea3a480bc39f55bce485677cb701cf7fc49303e55f6b9d,5,SRC/Ascent.c SRC/FindTour.c SRC/GetTime.c SRC/INCLUDE/LKH.h SRC/LKHmain.c SRC/ReadParameters.c

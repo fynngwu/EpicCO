@@ -1,0 +1,61 @@
+2026-12-09 18:10:39 enh {"cmd": "run", "args": ["kroA100", "--seed", "1"]} rc=0 0s
+2026-12-09 18:10:47 enh {"cmd": "run", "args": ["ch150", "d198", "a280", "lin105", "lin318", "rd400", "pcb442", "d657", "rat783", "--seed", "1"]} rc=0 3s
+2026-12-09 18:11:55 enh {"cmd": "run", "args": ["ch150", "d198", "a280", "lin105", "lin318", "rd400", "pcb442", "d657", "rat783", "kroA100", "--seed", "2"]} rc=0 3s
+2026-12-09 18:11:59 enh {"cmd": "run", "args": ["ch150", "d198", "a280", "lin105", "lin318", "rd400", "pcb442", "d657", "rat783", "kroA100", "--seed", "3"]} rc=0 3s
+2026-12-09 18:12:02 enh {"cmd": "run", "args": ["ch150", "d198", "a280", "lin105", "lin318", "rd400", "pcb442", "d657", "rat783", "kroA100", "--seed", "4"]} rc=0 2s
+2026-12-09 18:12:06 enh {"cmd": "run", "args": ["ch150", "d198", "a280", "lin105", "lin318", "rd400", "pcb442", "d657", "rat783", "kroA100", "--seed", "5"]} rc=0 3s
+2026-12-09 18:29:43 enh {"cmd": "run", "args": ["ch150", "--seed", "4"]} rc=0 63s
+2026-12-09 18:30:52 enh start 1796812252168949635_457645 {"cmd": "eval", "args": ["dev", "Anytime LKH: spend the whole wall budget on extra Lin-Kernighan trials past MAX_TRIALS (TIME_LIMIT as global wall budget when RUNS<=1); monotonic clock_gettime clock i
+2026-12-09 18:33:46 enh {"cmd": "eval", "args": ["dev", "Anytime LKH: spend the whole wall budget on extra Lin-Kernighan trials past MAX_TRIALS (TIME_LIMIT as global wall budget when RUNS<=1); monotonic clock_gettime clock i rc=0 175s
+2026-12-09 18:56:35 enh start 1796813795094058214_462480 {"cmd": "eval", "args": ["dev", "V2: anytime search + cheap monotonic wall clock + ASCENT_CANDIDATES default 50->10. Hypothesis: the subgradient ascent dominates time-to-target (pcb442 0.08s of 0.103s
+2026-12-09 18:59:33 enh {"cmd": "eval", "args": ["dev", "V2: anytime search + cheap monotonic wall clock + ASCENT_CANDIDATES default 50->10. Hypothesis: the subgradient ascent dominates time-to-target (pcb442 0.08s of 0.103s rc=0 178s
+2026-12-09 19:02:28 enh start 1796814148498160234_463645 {"cmd": "eval", "args": ["full", "V2 full: anytime search spends the whole wall budget on LK restarts (first MAX_TRIALS bit-identical to stock, so final cost cannot regress); monotonic wall clock; ASC
+2026-12-09 19:13:52 enh {"cmd": "eval", "args": ["full", "V2 full: anytime search spends the whole wall budget on LK restarts (first MAX_TRIALS bit-identical to stock, so final cost cannot regress); monotonic wall clock; ASC rc=0 684s
+2026-12-09 20:28:43 enh start 1796819323781357203_480456 {"cmd": "eval", "args": ["full", "V3: budget-aware anytime LKH. Spends the whole wall budget on LK trials after the stock MAX_TRIALS (bit-identical first run, so final cost cannot regress); wall-clock
+2026-12-09 20:40:11 enh {"cmd": "eval", "args": ["full", "V3: budget-aware anytime LKH. Spends the whole wall budget on LK trials after the stock MAX_TRIALS (bit-identical first run, so final cost cannot regress); wall-clock rc=0 688s
+2026-12-09 20:55:26 enh start 1796820925731159073_486034 {"cmd": "eval", "args": ["full", "V4: anytime budget use + wall clock + AC10 + ascent cap Dimension/2 + chained-LK kicks only for Dimension>=256 with KICKS=3, KICK_TYPE=17. Goal: reach the incumbent/b
+2026-12-09 21:06:53 enh {"cmd": "eval", "args": ["full", "V4: anytime budget use + wall clock + AC10 + ascent cap Dimension/2 + chained-LK kicks only for Dimension>=256 with KICKS=3, KICK_TYPE=17. Goal: reach the incumbent/b rc=0 688s
+2026-12-09 21:10:36 enh {"cmd": "--help", "args": []} rc=2 0s
+2026-12-09 21:55:35 enh {"cmd": "run", "args": ["kroA100", "--seed", "1"]} rc=0 42s
+2026-12-09 21:56:28 enh start 1796824588510537609_503396 {"cmd": "eval", "args": ["full", "v6: v4 anytime/wall-clock/AC10/ascent-cap-n/2 plus dimension-based K-swap kick size (K=13 for 256<=n<512, K=6 for n>=512, KICKS=3) and a static stripped build to cut 
+2026-12-09 22:07:53 enh {"cmd": "eval", "args": ["full", "v6: v4 anytime/wall-clock/AC10/ascent-cap-n/2 plus dimension-based K-swap kick size (K=13 for 256<=n<512, K=6 for n>=512, KICKS=3) and a static stripped build to cut  rc=0 684s
+2026-12-09 22:18:27 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-09 22:20:14 enh start 1796826013849449354_507856 {"cmd": "eval", "args": ["full", "v6 resample (same source as eval_006, tree rebuild): anytime+wall clock+AC10+ascent n/2, dimension-based K-swap kick size (K=13 for 256<=n<512, K=6 for n>=512, KICKS=
+2026-12-09 22:31:41 enh {"cmd": "eval", "args": ["full", "v6 resample (same source as eval_006, tree rebuild): anytime+wall clock+AC10+ascent n/2, dimension-based K-swap kick size (K=13 for 256<=n<512, K=6 for n>=512, KICKS= rc=0 687s
+2026-12-09 22:41:03 enh start 1796827262918517680_512805 {"cmd": "eval", "args": ["full", "v7: v6 + 4-band kick size: K13 for 256<=n<350, K17 for 350<=n<512, K6 for n>=512 (KICKS=3, no kicks <256). Hypothesis: K17 moves pcb442's median target time to the 0.
+2026-12-09 22:52:30 enh {"cmd": "eval", "args": ["full", "v7: v6 + 4-band kick size: K13 for 256<=n<350, K17 for 350<=n<512, K6 for n>=512 (KICKS=3, no kicks <256). Hypothesis: K17 moves pcb442's median target time to the 0. rc=0 688s
+2026-12-09 22:55:40 enh start 1796828140734534911_515694 {"cmd": "eval", "args": ["full", "v7 resample: same source as eval_008 (4-band kick size K13/K17/K6, anytime budget, wall clock, AC10, ascent n/2, static build). No changes; resubmitting to sample the
+2026-12-09 23:07:05 enh {"cmd": "eval", "args": ["full", "v7 resample: same source as eval_008 (4-band kick size K13/K17/K6, anytime budget, wall clock, AC10, ascent n/2, static build). No changes; resubmitting to sample the rc=0 684s
+2026-12-09 23:17:31 enh start 1796829451447091968_519224 {"cmd": "eval", "args": ["full", "v8: v7 + skip subgradient ascent for Dimension<=120 (tiny instances reach the optimum in trial 1; the ascent only delays the first OUTPUT_TOUR_FILE write). Measured l
+2026-12-09 23:28:59 enh {"cmd": "eval", "args": ["full", "v8: v7 + skip subgradient ascent for Dimension<=120 (tiny instances reach the optimum in trial 1; the ascent only delays the first OUTPUT_TOUR_FILE write). Measured l rc=0 687s
+2026-12-09 23:33:50 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-09 23:49:28 enh {"cmd": "run", "args": ["ch150", "--seed", "1"]} rc=0 62s
+2026-12-10 00:16:05 enh {"cmd": "run", "args": ["lin105", "--seed", "2"]} rc=0 44s
+2026-12-10 00:16:52 enh start 1796833012485005881_532214 {"cmd": "eval", "args": ["full", "v8 resample, source unchanged (anytime full-budget search + monotone wall clock + AC10 + ascent cap n/2 + dimension kick bands + skip ascent n<=120). Goal: measure th
+2026-12-10 00:28:19 enh {"cmd": "eval", "args": ["full", "v8 resample, source unchanged (anytime full-budget search + monotone wall clock + AC10 + ascent cap n/2 + dimension kick bands + skip ascent n<=120). Goal: measure th rc=0 687s
+2026-12-10 01:42:15 enh {"cmd": "--help", "args": []} rc=2 0s
+2026-12-10 01:45:40 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 01:45:52 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 02:45:00 enh start 1796841900235765348_555601 {"cmd": "eval", "args": ["full", "v9 = v8 + verifier-consistent EUC_2D distance: Distance_EUC_2D uses hypot(dx,dy) instead of sqrt(dx*dx+dy*dy). The judge verifies tour length with Python math.dist + 
+2026-12-10 02:56:28 enh {"cmd": "eval", "args": ["full", "v9 = v8 + verifier-consistent EUC_2D distance: Distance_EUC_2D uses hypot(dx,dy) instead of sqrt(dx*dx+dy*dy). The judge verifies tour length with Python math.dist +  rc=0 687s
+2026-12-10 02:56:28 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 02:58:10 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 03:06:15 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 03:07:01 enh {"cmd": "--help", "args": []} rc=2 0s
+2026-12-10 03:07:54 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 03:17:42 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 03:41:40 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 03:46:54 enh {"cmd": "help", "args": []} rc=2 0s
+2026-12-10 03:46:58 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 04:01:00 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 04:08:26 enh start 1796846906409976620_569858 {"cmd": "eval", "args": ["full", "v10 = dominance-guaranteed anytime. Restore stock preprocessing (AscentCandidates=50, no ascent iteration cap, no n<=120 ascent skip) and stock Kicks=1/KickType=0 so 
+2026-12-10 04:19:53 enh {"cmd": "eval", "args": ["full", "v10 = dominance-guaranteed anytime. Restore stock preprocessing (AscentCandidates=50, no ascent iteration cap, no n<=120 ascent skip) and stock Kicks=1/KickType=0 so  rc=0 687s
+2026-12-10 04:31:10 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 04:41:33 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 04:52:45 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 05:04:54 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 05:18:04 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 05:28:13 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 05:38:19 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 05:48:25 enh {"cmd": "status", "args": []} rc=0 0s
+2026-12-10 05:48:46 enh {"cmd": "status", "args": []} rc=0 0s

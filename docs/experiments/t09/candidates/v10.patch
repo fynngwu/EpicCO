@@ -1,0 +1,146 @@
+--- a/SRC/Distance.c
++++ b/SRC/Distance.c
+@@ -50 +50,8 @@
+-    return (int) (sqrt(xd * xd + yd * yd) + 0.5);
++    /* Use hypot(), whose result agrees bit-for-bit with the vector norm of
++       the independent tour verifier, instead of sqrt(x*x + y*y).  The two
++       differ in the last bit when x*x + y*y is (just below) a half-integer
++       square; the TSPLIB nint() rounding can then differ by one, so the
++       length reported in the tour file would disagree with the verified
++       length and the tour would be rejected.  The integer distance matrix
++       is unchanged except for such ambiguous edges. */
++    return (int) (hypot(xd, yd) + 0.5);
+--- a/SRC/FindTour.c
++++ b/SRC/FindTour.c
+@@ -25 +25 @@
+-    int i;
++    int i, KicksSaved, KickTypeSaved;
+@@ -49 +49,8 @@
+-    for (Trial = 1; Trial <= MaxTrials; Trial++) {
++    /* In anytime mode a supplied TIME_LIMIT is a global budget: after the
++       stock MAX_TRIALS trials, continue with independent
++       Lin-Kernighan restarts (each with a fresh random initial tour and a
++       merge against the incumbent) until the budget is nearly spent. */
++    for (Trial = 1;
++         Trial <= MaxTrials ||
++         (AnytimeMode && GetTime() - StartTime < TotalTimeLimit);
++         Trial++) {
+@@ -62,0 +70,25 @@
++        /* The first MAX_TRIALS trials must reproduce the committed
++           solver's search exactly, so no kicking is applied there (Kicks=0,
++           KickType=0 makes ChooseInitialTour and LinKernighan take the same
++           branches as stock's Kicks=1/KickType=0 defaults).  The anytime
++           extension begins after those trials: there, cold restarts are
++           cheap and effective on small instances, while on larger ones a
++           K-swap kick applied to the incumbent explores more useful tours
++           per unit time.  The kick size is dimension dependent because a
++           very large K-swap over-perturbs the incumbent on the largest
++           instances; the bands were selected from a K sweep in [4,20]. */
++        KicksSaved = Kicks;
++        KickTypeSaved = KickType;
++        if (Trial <= MaxTrials || Dimension < 256) {
++            Kicks = 0;
++            KickType = 0;
++        } else if (Dimension >= 512) {
++            Kicks = 3;
++            KickType = 6;
++        } else if (Dimension >= 350) {
++            Kicks = 3;
++            KickType = 17;
++        } else {
++            Kicks = 3;
++            KickType = 13;
++        }
+@@ -64,0 +97,2 @@
++        Kicks = KicksSaved;
++        KickType = KickTypeSaved;
+--- a/SRC/GetTime.c
++++ b/SRC/GetTime.c
+@@ -1,4 +0,0 @@
+-#define HAVE_GETRUSAGE
+-/* Undefine if you don't have the getrusage function */
+-/* #undef HAVE_GETRUSAGE */
+-
+@@ -8,7 +4,6 @@
+- * The function is called before and after the code to be
+- * measured. The difference between the second and the
+- * first call gives the number of seconds spent in executing
+- * the code.
+- *
+- * If the system call getrusage() is supported, the difference
+- * gives the user time used; otherwise, the accounted real time.
++ * It returns monotonic wall-clock time.  The formal search budget of this
++ * campaign (and of most callers that pass a TIME_LIMIT) is expressed in
++ * wall-clock seconds, so accounting the budget in wall time is the correct
++ * choice; it is also much cheaper than the getrusage() system call that
++ * stock LKH uses, and this function sits in the innermost Lin-Kernighan
++ * loop (once per active node).
+@@ -17,13 +11,0 @@
+-#ifdef HAVE_GETRUSAGE
+-#include <sys/time.h>
+-#include <sys/resource.h>
+-
+-double GetTime(void)
+-{
+-    struct rusage ru;
+-    getrusage(RUSAGE_SELF, &ru);
+-    return ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1000000.0;
+-}
+-
+-#else
+-
+@@ -34 +16,3 @@
+-    return (double) clock() / CLOCKS_PER_SEC;
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return (double) ts.tv_sec + (double) ts.tv_nsec / 1000000000.0;
+@@ -36,2 +19,0 @@
+-
+-#endif
+--- a/SRC/INCLUDE/LKH.h
++++ b/SRC/INCLUDE/LKH.h
+@@ -397,0 +398,3 @@
++GLOBAL int AnytimeMode;         /* If 1, a supplied TIME_LIMIT is treated as a
++                                   global wall-clock budget: trials continue
++                                   past MAX_TRIALS until the budget is spent */
+--- a/SRC/LKHmain.c
++++ b/SRC/LKHmain.c
+@@ -25,0 +26,30 @@
++    /* Anytime mode.  When the caller supplies a wall-clock budget
++       (TIME_LIMIT) and asks for a single run, use the whole budget instead
++       of stopping after MAX_TRIALS trials.  The preprocessing (candidate
++       set and subgradient ascent) and the first MAX_TRIALS trials are left
++       exactly as in the committed solver, so the incumbent quality and its
++       attainment time can only improve; the extra trials after MAX_TRIALS
++       are additional restarts that can only add tours to the ones stock
++       would have seen.  A safety margin leaves time to write the final tour
++       before the budget expires. */
++    AnytimeMode = (TimeLimit < DBL_MAX && Runs <= 1 &&
++                   MaxPopulationSize <= 1 && SubproblemSize == 0);
++    if (AnytimeMode) {
++        /* Leave time to write the final tour and to absorb the scheduling
++           delay of a descheduled process (the budget is wall-clock). */
++        double Margin = 0.02 * TimeLimit;
++        if (Margin < 1.0)
++            Margin = 1.0;
++        if (Margin > 2.5)
++            Margin = 2.5;
++        if (Margin > 0.25 * TimeLimit)
++            Margin = 0.25 * TimeLimit;
++        /* TotalTimeLimit is a duration measured from StartTime (as in
++           stock LKH), not an absolute time. */
++        if (TimeLimit - Margin < TotalTimeLimit)
++            TotalTimeLimit = TimeLimit - Margin;
++        if (TraceLevel >= 1)
++            printff("ANYTIME_MODE = YES, deadline = %0.2f sec.\n",
++                    TotalTimeLimit);
++    }
++
+--- a/SRC/Makefile
++++ b/SRC/Makefile
+@@ -8 +8 @@
+-CFLAGS = -O3 -Wall -I$(IDIR) -D$(TREE_TYPE) -g -flto=auto
++CFLAGS = -O3 -Wall -I$(IDIR) -D$(TREE_TYPE) -flto=auto
+@@ -61 +61 @@
+-	$(CC) -o ../LKH $(OBJ) $(CFLAGS) -lm
++	$(CC) -static -o ../LKH $(OBJ) $(CFLAGS) -lm

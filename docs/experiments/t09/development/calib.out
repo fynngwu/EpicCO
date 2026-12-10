@@ -1,0 +1,4 @@
+seed 1: mean gap 0.0002% hits 9/10 fails 0
+seed 2: mean gap 0.0273% hits 8/10 fails 0
+seed 3: mean gap 0.0273% hits 8/10 fails 0
+mean over seeds 0.0183%  sd of the seed means 0.0157 pp  max overrun -40.0s  wall 5s

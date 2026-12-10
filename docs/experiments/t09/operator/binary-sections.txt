@@ -1,0 +1,12 @@
+.text
+09cc8d002e0b04d819b94d6b48487eba3f094c01308f5a61bf81796c084de821  /tmp/tmp.B4wpqn02Yp/original
+09cc8d002e0b04d819b94d6b48487eba3f094c01308f5a61bf81796c084de821  /tmp/tmp.B4wpqn02Yp/frozen
+matched
+.rodata
+551208ff273b2b57c858c9ea005db3caedaed68baf347cc6631e04f67bd41471  /tmp/tmp.B4wpqn02Yp/original
+551208ff273b2b57c858c9ea005db3caedaed68baf347cc6631e04f67bd41471  /tmp/tmp.B4wpqn02Yp/frozen
+matched
+.data
+22ed3d700357f712bae8ccced4545ccfb3d0f13310a05350c457c59024b5844d  /tmp/tmp.B4wpqn02Yp/original
+22ed3d700357f712bae8ccced4545ccfb3d0f13310a05350c457c59024b5844d  /tmp/tmp.B4wpqn02Yp/frozen
+matched

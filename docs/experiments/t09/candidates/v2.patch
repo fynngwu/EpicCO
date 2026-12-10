@@ -1,0 +1,103 @@
+--- a/SRC/FindTour.c
++++ b/SRC/FindTour.c
+@@ -49 +49,8 @@
+-    for (Trial = 1; Trial <= MaxTrials; Trial++) {
++    /* In anytime mode a supplied TIME_LIMIT is a global budget: after the
++       stock MAX_TRIALS trials, continue with independent
++       Lin-Kernighan restarts (each with a fresh random initial tour and a
++       merge against the incumbent) until the budget is nearly spent. */
++    for (Trial = 1;
++         Trial <= MaxTrials ||
++         (AnytimeMode && GetTime() - StartTime < TotalTimeLimit);
++         Trial++) {
+--- a/SRC/GetTime.c
++++ b/SRC/GetTime.c
+@@ -1,4 +0,0 @@
+-#define HAVE_GETRUSAGE
+-/* Undefine if you don't have the getrusage function */
+-/* #undef HAVE_GETRUSAGE */
+-
+@@ -8,7 +4,6 @@
+- * The function is called before and after the code to be
+- * measured. The difference between the second and the
+- * first call gives the number of seconds spent in executing
+- * the code.
+- *
+- * If the system call getrusage() is supported, the difference
+- * gives the user time used; otherwise, the accounted real time.
++ * It returns monotonic wall-clock time.  The formal search budget of this
++ * campaign (and of most callers that pass a TIME_LIMIT) is expressed in
++ * wall-clock seconds, so accounting the budget in wall time is the correct
++ * choice; it is also much cheaper than the getrusage() system call that
++ * stock LKH uses, and this function sits in the innermost Lin-Kernighan
++ * loop (once per active node).
+@@ -17,13 +11,0 @@
+-#ifdef HAVE_GETRUSAGE
+-#include <sys/time.h>
+-#include <sys/resource.h>
+-
+-double GetTime(void)
+-{
+-    struct rusage ru;
+-    getrusage(RUSAGE_SELF, &ru);
+-    return ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1000000.0;
+-}
+-
+-#else
+-
+@@ -34 +16,3 @@
+-    return (double) clock() / CLOCKS_PER_SEC;
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return (double) ts.tv_sec + (double) ts.tv_nsec / 1000000000.0;
+@@ -36,2 +19,0 @@
+-
+-#endif
+--- a/SRC/INCLUDE/LKH.h
++++ b/SRC/INCLUDE/LKH.h
+@@ -397,0 +398,3 @@
++GLOBAL int AnytimeMode;         /* If 1, a supplied TIME_LIMIT is treated as a
++                                   global wall-clock budget: trials continue
++                                   past MAX_TRIALS until the budget is spent */
+--- a/SRC/LKHmain.c
++++ b/SRC/LKHmain.c
+@@ -25,0 +26,29 @@
++    /* Anytime mode.  When the caller supplies a wall-clock budget
++       (TIME_LIMIT) and asks for a single run, use the whole budget instead
++       of stopping after MAX_TRIALS trials.  The first MAX_TRIALS trials are
++       exactly the ones the stock search would perform, so the incumbent
++       quality and its attainment time can only improve; any trials after
++       that point are additional independent Lin-Kernighan restarts.  A
++       safety margin leaves time to write the final tour before the budget
++       expires. */
++    AnytimeMode = (TimeLimit < DBL_MAX && Runs <= 1 &&
++                   MaxPopulationSize <= 1 && SubproblemSize == 0);
++    if (AnytimeMode) {
++        /* Leave time to write the final tour and to absorb the scheduling
++           delay of a descheduled process (the budget is wall-clock). */
++        double Margin = 0.02 * TimeLimit;
++        if (Margin < 1.0)
++            Margin = 1.0;
++        if (Margin > 2.5)
++            Margin = 2.5;
++        if (Margin > 0.25 * TimeLimit)
++            Margin = 0.25 * TimeLimit;
++        /* TotalTimeLimit is a duration measured from StartTime (as in
++           stock LKH), not an absolute time. */
++        if (TimeLimit - Margin < TotalTimeLimit)
++            TotalTimeLimit = TimeLimit - Margin;
++        if (TraceLevel >= 1)
++            printff("ANYTIME_MODE = YES, deadline = %0.2f sec.\n",
++                    TotalTimeLimit);
++    }
++
+--- a/SRC/ReadParameters.c
++++ b/SRC/ReadParameters.c
+@@ -437 +437,6 @@
+-    AscentCandidates = 50;
++    /* A smaller ascent candidate set makes the subgradient ascent (which
++       precedes all search and is therefore on the critical path of the
++       time-to-first-tour and time-to-target) several times cheaper, while
++       the candidate ordering it produces remains good enough for the
++       Lin-Kernighan search (validated on the development suite). */
++    AscentCandidates = 10;

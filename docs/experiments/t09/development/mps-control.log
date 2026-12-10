@@ -1,0 +1,11 @@
+[2026-12-09 18:09:58.131 Control 448091] Starting control daemon using socket /tmp/epicco-mps.5Fngfb/control
+[2026-12-09 18:09:58.131 Control 448091] To connect CUDA applications to this daemon, set env CUDA_MPS_PIPE_DIRECTORY=/tmp/epicco-mps.5Fngfb
+[2026-12-09 18:09:58.131 Control 448091] CUDA MPS Control binary version: 13000
+[2026-12-09 18:13:20.366 Control 448091] Accepting connection...
+[2026-12-09 18:13:20.366 Control 448091] NEW UI
+[2026-12-09 18:13:20.366 Control 448091] Cmd:get_server_list
+[2026-12-09 18:13:20.366 Control 448091] UI closed
+[2026-12-10 05:49:06.498 Control 448091] Accepting connection...
+[2026-12-10 05:49:06.498 Control 448091] NEW UI
+[2026-12-10 05:49:06.498 Control 448091] Cmd:quit
+[2026-12-10 05:49:06.498 Control 448091] Exit with status 0

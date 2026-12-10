@@ -1,0 +1,26 @@
+{
+  "problem": "tsp",
+  "pool": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t09-hetero/held-out-pool",
+  "out": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t09-hetero/held-out",
+  "arms": {
+    "original": {
+      "tree": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t09-hetero/camp/t09-hetero/priv/versions/v0/src"
+    },
+    "frozen-v0": {
+      "tree": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t09-hetero/frozen/src"
+    }
+  },
+  "suites": {
+    "held-out": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/t06/test/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/t06/test/bks.json",
+      "seeds": [
+        101,
+        102,
+        103
+      ]
+    }
+  },
+  "tag": "t09-held-out",
+  "chunk": 12
+}

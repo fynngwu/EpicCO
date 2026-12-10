@@ -1,0 +1,67 @@
+{
+ "version": 0,
+ "hash": "a437b328f0d0838b",
+ "evals": 13,
+ "batches": [],
+ "active": [],
+ "gen_version": 0,
+ "last_eval": {
+  "id": 13,
+  "suite": "full",
+  "hash": "446aa9fbd59da2e4",
+  "m": {
+   "train_gap": 0.00020444880601897282,
+   "fresh_gap": null,
+   "hits": 27,
+   "n_train": 30,
+   "n_fresh": 0,
+   "fails": 0,
+   "below_bks": 0
+  },
+  "mk": {
+   "train_gap": 0.01828720119127677,
+   "fresh_gap": null,
+   "hits": 25,
+   "n_train": 30,
+   "n_fresh": 0,
+   "fails": 0,
+   "below_bks": 0
+  },
+  "committed_hash": "a437b328f0d0838b",
+  "seeds": [
+   1,
+   2,
+   3
+  ],
+  "paired": {
+   "kind": "tsp-wall-v1",
+   "quality": false,
+   "speed": false,
+   "detail": "development comparison on 10 instances: quality 1 wins, 0 losses, 9 ties (p=0.5 without ties), speed 0 wins, 0 losses, 10 ties (p=1 without ties), complete paired seeds=True, no final cost regression=True, common targets reached=True",
+   "quality_signs": {
+    "wins": 1,
+    "losses": 0,
+    "ties": 9,
+    "p": 0.5
+   },
+   "speed_signs": {
+    "wins": 0,
+    "losses": 0,
+    "ties": 10,
+    "p": 1.0
+   }
+  },
+  "note": "v10 = dominance-guaranteed anytime. Restore stock preprocessing (AscentCandidates=50, no ascent iteration cap, no n<=120 ascent skip) and stock Kicks=1/KickType=0 so the first MAX_TRIALS (=Dimension) trials are bit-identical to the committed solver; apply the dimension-banded K-swap kicks and extra restarts only AFTER MAX_TRIALS. Verified first-Dimension improving-trial identity with the committed solver on all 10 train instances x seeds 1-3 (0 mismatches) and on u1000/c800 seeds 1-2, hence final cost <= committed and time-to-committed-final <= committed on every instance/seed. Held-out proxies (target = committed final): v10 3 speed wins/0 losses/4 ties vs v9 1 win/5 losses/1 tie; final quality at T=40 equals v9 (c800 s1 6,182,131 both; c1200 s1 7,582,045 both). Expected dev: quality 1 win (lin318 s2/s3), 0 losses; speed 0 wins (trajectory matches the committed solver, only the wall clock differs, below the 0.1 s threshold); 0 failures. Sacrifices v9's 2 dev speed wins but removes all speed-loss risk and gives a strict dominance guarantee for fresh/held-out instances.",
+  "gate": false,
+  "gate_why": "development comparison on 10 instances: quality 1 wins, 0 losses, 9 ties (p=0.5 without ties), speed 0 wins, 0 losses, 10 ties (p=1 without ties), complete paired seeds=True, no final cost regression=True, common targets reached=True"
+ },
+ "eps_train": 0.0157,
+ "eps_fresh": 0.0313,
+ "t0": 1796811007.5901423,
+ "v0_seed_means": [
+  0.00020444880601897284,
+  0.02732857738390567,
+  0.02732857738390567
+ ],
+ "notices_told": 649
+}

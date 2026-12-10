@@ -1,0 +1,10 @@
+Dec 09 18:09:58 Wu systemd[2714]: Started /home/wufy/epicco-research/framework/tsp_experiment.sh start t09-hetero.
+Dec 09 18:09:58 Wu tsp_experiment.sh[448073]: Agent CPUs 6,14,7,15, Pool cores 6, GPU slots 2, MPS 1
+Dec 10 05:49:06 Wu systemd[2714]: epicco-t09.service: Consumed 17h 36min 13.449s CPU time.
+Dec 10 06:09:37 Wu systemd[2714]: Started /home/wufy/epicco-research/framework/tsp_experiment.sh stop t09-hetero.
+Dec 10 06:10:12 Wu systemd[2714]: epicco-t09.service: Failed to open /run/user/1000/systemd/transient/epicco-t09.service: No such file or directory
+Dec 10 06:10:12 Wu systemd[2714]: epicco-t09.service: Failed to open /run/user/1000/systemd/transient/epicco-t09.service: No such file or directory
+Dec 10 08:54:11 Wu systemd[2714]: epicco-t09.service: Failed to open /run/user/1000/systemd/transient/epicco-t09.service: No such file or directory
+Dec 10 08:54:59 Wu systemd[2714]: epicco-t09.service: Failed to open /run/user/1000/systemd/transient/epicco-t09.service: No such file or directory
+Dec 10 08:54:59 Wu systemd[2714]: epicco-t09.service: Failed to open /run/user/1000/systemd/transient/epicco-t09.service: No such file or directory
+Dec 10 08:54:59 Wu systemd[2714]: epicco-t09.service: Failed to open /run/user/1000/systemd/transient/epicco-t09.service: No such file or directory

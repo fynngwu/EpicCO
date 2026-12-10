@@ -1,0 +1,15 @@
+{
+  "runs": 60,
+  "pairs": 30,
+  "verified_pairs": 30,
+  "failed_runs": {
+    "original": 0,
+    "frozen-v0": 0
+  },
+  "final_cost_pair_counts": {
+    "tied": 30
+  },
+  "mean_relative_final_cost_change_pct": 0.0,
+  "pairs_reaching_baseline_final_cost_in_both_arms": 30,
+  "median_wall_seconds_saved_among_common_target_pairs": -0.00016279000556096435
+}

@@ -1,0 +1,37 @@
+/usr/bin/gcc
+11.4.0
+GNU Make 4.3
+Model name:                              AMD Ryzen 7 8745H w/ Radeon 780M Graphics
+Thread(s) per core:                      2
+Core(s) per socket:                      8
+e5398bbc899c7214384a5361ec35f9bc5aaefd1080d408ff3698f8f279f965df  common/tsp-baseline/experiments/t09-hetero/held-out/bin/frozen-v0_0a151888f9/solver
+0e3c29ba0bb9a7c0ca4a0beb11d79370df3f95913d42166ed28ef77542859173  common/tsp-baseline/experiments/t09-hetero/held-out/bin/original_f88633028e/solver
+2026-12-10T06:10:12+0800 Wu systemd[2714]: Starting Freeze, archive and run independent evaluation for EpicCO T09...
+2026-12-10T06:10:12+0800 Wu bash[585862]: {"base": "241082f12827e950a9f25b08dce35d26d333ea34", "version": 0, "tree_hash": "a437b328f0d0838b", "accepted_at_epoch": 1796811006.8852873, "note": null, "wall_deadline_epoch": 1796854197}
+2026-12-10T06:10:12+0800 Wu bash[585864]: tar: camp/t09-hetero/enh/.epicco-go-shell: Cannot open: Permission denied
+2026-12-10T06:10:12+0800 Wu bash[585864]: tar: common/empty/agent: Cannot open: Permission denied
+2026-12-10T06:10:12+0800 Wu bash[585864]: tar: common/proot_tmp/proot-448608-thkhiG/s: socket ignored
+2026-12-10T06:10:12+0800 Wu bash[585864]: tar: Exiting with failure status due to previous errors
+2026-12-10T06:10:12+0800 Wu systemd[2714]: epicco-t09-finalize.service: Main process exited, code=exited, status=2/INVALIDARGUMENT
+2026-12-10T06:10:12+0800 Wu systemd[2714]: epicco-t09-finalize.service: Failed with result 'exit-code'.
+2026-12-10T06:10:12+0800 Wu systemd[2714]: Failed to start Freeze, archive and run independent evaluation for EpicCO T09.
+2026-12-10T06:10:12+0800 Wu systemd[2714]: epicco-t09-finalize.service: Consumed 1.044s CPU time.
+2026-12-10T08:54:59+0800 Wu systemd[2714]: Started Resume T09 archive and frozen holdout.
+2026-12-10T08:54:59+0800 Wu finalize-recovery.sh[608180]: {"base": "241082f12827e950a9f25b08dce35d26d333ea34", "version": 0, "tree_hash": "a437b328f0d0838b", "accepted_at_epoch": 1796811006.8852873, "note": null, "wall_deadline_epoch": 1796854197}
+2026-12-10T08:55:05+0800 Wu finalize-recovery.sh[608204]: runs to do: 60 (already done: 0), core-seconds: 8294
+2026-12-10T08:55:18+0800 Wu finalize-recovery.sh[608204]: chunk 1/5 done
+2026-12-10T08:55:23+0800 Wu finalize-recovery.sh[608204]: chunk 2/5 done
+2026-12-10T08:55:25+0800 Wu finalize-recovery.sh[608204]: chunk 3/5 done
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[608204]: chunk 4/5 done
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[608204]: chunk 5/5 done
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[608204]: FINAL_EVAL_DONE
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: ## held-out  (10 instances, seeds [101, 102, 103], reference = best-known value)
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: | arm | mean gap % | sd over seeds | at reference (of 10) | below reference | failed runs | wins / losses vs original |
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: |---|---|---|---|---|---|---|
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: | original | 0.0006 | 0.0000 | 9.0 | 0 | 0 |  |
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: | frozen-v0 | 0.0006 | 0.0000 | 9.0 | 0 | 0 | 0 / 0 |
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: | paired: A vs B | instances | runs counted per arm | mean cost diff % | SE | t | A better / worse | n < 299: diff (t) | n >= 299: diff (t) |
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: |---|---|---|---|---|---|---|---|---|
+2026-12-10T08:55:26+0800 Wu finalize-recovery.sh[609306]: | frozen-v0 vs original | 10 | 30 / 30 | +0.0000 | 0.0000 | +0.00 | 0 / 0 | +0.0000 (+0.00) | +0.0000 (+0.00) |
+2026-12-10T08:55:27+0800 Wu finalize-recovery.sh[609307]: {"runs": 60, "pairs": 30, "verified_pairs": 30, "failed_runs": {"original": 0, "frozen-v0": 0}, "final_cost_pair_counts": {"tied": 30}, "mean_relative_final_cost_change_pct": 0.0, "pairs_reaching_baseline_final_cost_in_both_arms": 30, "median_wall_seconds_saved_among_common_target_pairs": -0.00016279000556096435}
+2026-12-10T08:55:27+0800 Wu systemd[2714]: epicco-t09-finalize-recovery.service: Consumed 1min 49.893s CPU time.

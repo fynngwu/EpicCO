@@ -1,0 +1,15 @@
+2026-12-09 18:10:07 driver start pid 448605 judge 448606 model deepseek-v4.1-flash budget 43200s used 0s fresh=False
+2026-12-09 18:10:07 enh session 1 start, 43200s of budget left
+2026-12-09 21:10:08 enh session 1 end 10801s timed=True rc=-9 status=? used 10801s
+2026-12-09 21:10:08 enh session 2 start, 32399s of budget left
+2026-12-09 23:34:26 enh session 2 end 8658s timed=False rc=0 status=continue used 19459s
+2026-12-09 23:34:26 enh session 3 start, 23741s of budget left
+2026-12-10 01:42:00 enh session 3 end 7654s timed=False rc=0 status=continue used 27113s
+2026-12-10 01:42:00 enh session 4 start, 16087s of budget left
+2026-12-10 03:06:53 enh session 4 end 5093s timed=False rc=0 status=continue used 32206s
+2026-12-10 03:06:53 enh session 5 start, 10994s of budget left
+2026-12-10 03:42:01 enh session 5 end 2107s timed=False rc=0 status=done used 34313s
+2026-12-10 03:42:01 enh session 6 start, 8887s of budget left
+2026-12-10 05:48:59 enh session 6 end 7618s timed=False rc=0 status=done used 41932s
+2026-12-10 05:48:59 agent reported done twice: ending early
+2026-12-10 05:49:06 CAMPAIGN_DONE used 41932s enh sessions 6 gen rounds 0
