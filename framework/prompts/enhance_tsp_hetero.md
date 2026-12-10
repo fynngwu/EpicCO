@@ -8,11 +8,22 @@ reference copies of stock LKH-2 and the last accepted version.
 
 ## Research goal
 
+The primary research direction is GPU-centric algorithm design and CPU/GPU co-optimization.
 Improve the general solver for symmetric TSPLIB `EUC_2D` TSP on one CPU core and the
-assigned GPU. Start with a design for the full search loop and the CPU/GPU division of work.
-Explain where parallelism, data reuse or a different search structure should improve verified
-quality or time to a target. You may change the algorithm, including the role of LKH, and
-choose CPU, GPU or hybrid execution where the measurements support it.
+assigned GPU. Start by designing the full search loop and deciding how the CPU and GPU
+will work together.
+
+Exploit the GPU's parallelism, computational throughput, and available device memory.
+Prioritize algorithmic structures that expose substantial independent work across edges,
+moves, tours, or search starts. Use small kernel ports to test correctness and costs on the
+way to larger workloads. You may fundamentally redesign LKH's preprocessing, candidate
+generation, search operators, and search organization. Assign work to each device where
+it contributes most to end-to-end search.
+
+Monitor GPU utilization, peak device memory, CPU idle time, and host-device transfer and
+synchronization overhead during diagnostics. Use these measurements to identify idle
+resources and guide the next design. Judge success by better verified solution quality at
+equal wall-clock time or faster convergence to the same verified solution quality.
 
 {baseline_text}Plan around the full wall budget. Publish a valid tour early and save each global
 improvement promptly. Compare restart, perturbation, multi-start, deepening and bounded merge
