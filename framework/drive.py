@@ -28,6 +28,7 @@ from judge import Judge  # noqa: E402
 DENY = ("Monitor,ScheduleWakeup,TaskOutput,TaskStop,Agent,Task,Workflow,CronCreate,CronDelete,CronList,WebSearch,"
         "WebFetch,PushNotification,RemoteTrigger,SendMessage,EnterWorktree,ExitWorktree,Artifact,NotebookEdit,Skill")
 QUOTA = re.compile(r"(session limit|rate limit|usage limit|weekly limit|hit your .{0,20}limit|overloaded|limit reached|resets? at)", re.I)
+API_RETRY_SECONDS = 30
 AUTH = re.compile(r"(authentication_error|invalid api key|oauth token|please run /login|401)", re.I)
 
 
@@ -397,11 +398,12 @@ def main(camp_dir):
             log(cd, "gen round %d start (committed v%d)" % (n, ver))
             r = run_session(cd, "gen", gen_prompt(cd, C, n), float(C.get("gen_timeout_s", 2400)), "gen_%03d" % n, model)
             log(cd, "gen round %d end %.0fs rc=%s timed=%s quota=%s" % (n, r["elapsed"], r["rc"], r["timed"], r["quota"]))
-            last_end, last_ver = time.time(), ver
             if r["quota"] or r["auth"] or (r["elapsed"] < 120 and r["rc"] != 0):
                 st["gen"] -= 1
                 save()
-                stop.wait(300)
+                stop.wait(API_RETRY_SECONDS)
+                continue
+            last_end, last_ver = time.time(), ver
 
     gt = None
     if C.get("fresh") and not C.get("twin"):      # architecture v2: the judge draws from the certified twin instead
@@ -506,7 +508,8 @@ def main(camp_dir):
             if fails >= 40:
                 log(cd, "GIVING UP: 40 abnormal sessions")
                 break
-            for _ in range(60):
+            log(cd, "retrying after %ds" % API_RETRY_SECONDS)
+            for _ in range(API_RETRY_SECONDS // 5):
                 if any((cd / name).exists() for name in ("STOP", "PAUSE", "RESTART")):
                     break
                 time.sleep(5)
