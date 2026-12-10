@@ -1,0 +1,18 @@
+{
+  "archive": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/ALL_tsp.tar.gz",
+  "archive_sha256": "0b0b9a2958ea0ac7c854bf2589b37b76b38b27bca04815d86489e4d76fa3ac61",
+  "reference": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/TSP-BEST.html",
+  "reference_sha256": "024f3968adbbe0275e9ee7f7b86ad5b12e553052e7ec3c0d3d8ef762d1732e8e",
+  "index": "https://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/tsp/tspindex.html",
+  "index_sha256": "f8962d0a0d9268b011b66dee0d4cc038a3690746b2923e9eab617fcf12458587",
+  "stock_release_sha256": "c012c1dcf662ee054f1b16722378223e5b4cbffecaccd451e75c62012d0d15ac",
+  "stock_binary_sha256": "85482d49238d0552e7ff358e3dac24c20e5d4169585a0291b0005fe544f9fac6",
+  "t10_results_sha256": "c027ef2d931ca66e045aae61eb6634574e3c09493a5b3ad214f6aa6d306cdac0",
+  "wall_budget_s": 600,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "cpu_slots": 6
+}

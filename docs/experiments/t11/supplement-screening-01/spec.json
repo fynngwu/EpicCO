@@ -1,0 +1,113 @@
+{
+  "problem": "tsp",
+  "pool": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/pool",
+  "out": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/supplement-screening-01",
+  "arms": {
+    "lkh2-stock": {
+      "bindir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t10-stock/baseline/bin/lkh2-stock_4c53d73430"
+    }
+  },
+  "suites": {
+    "ja9847": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "ja9847"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.15233065908398497
+    },
+    "dga9698": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "dga9698"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.15467106619921633
+    },
+    "ida8197": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "ida8197"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.1829937782115408
+    },
+    "lap7454": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "lap7454"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.20123423665146228
+    },
+    "eg7146": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "eg7146"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.20990764063811923
+    },
+    "xsc6880": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "xsc6880"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.2180232558139535
+    },
+    "tz6117": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "tz6117"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.24521824423737124
+    },
+    "fea5557": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "fea5557"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.2699298182472557
+    },
+    "ca4663": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "ca4663"
+      ],
+      "seeds": [
+        1
+      ],
+      "time_scale": 0.3216813210379584
+    }
+  },
+  "tag": "t11-supplement-screening-01",
+  "chunk": 9
+}

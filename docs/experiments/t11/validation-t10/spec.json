@@ -1,0 +1,74 @@
+{
+  "problem": "tsp",
+  "pool": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/pool",
+  "out": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/validation-t10",
+  "arms": {
+    "lkh2-stock": {
+      "bindir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t10-stock/baseline/bin/lkh2-stock_4c53d73430"
+    }
+  },
+  "suites": {
+    "rl5934": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "rl5934"
+      ],
+      "seeds": [
+        2,
+        3
+      ],
+      "time_scale": 0.2527805864509606
+    },
+    "rl5915": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "rl5915"
+      ],
+      "seeds": [
+        2,
+        3
+      ],
+      "time_scale": 0.25359256128486896
+    },
+    "fnl4461": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "fnl4461"
+      ],
+      "seeds": [
+        2,
+        3
+      ],
+      "time_scale": 0.3362474781439139
+    },
+    "fl3795": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "fl3795"
+      ],
+      "seeds": [
+        2,
+        3
+      ],
+      "time_scale": 0.3952569169960474
+    },
+    "pcb3038": {
+      "dir": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/instances",
+      "bks": "/home/wufy/epicco-research/common/tsp-baseline/experiments/t11-hard/bks.json",
+      "only": [
+        "pcb3038"
+      ],
+      "seeds": [
+        2,
+        3
+      ],
+      "time_scale": 0.49374588545095455
+    }
+  },
+  "tag": "t11-validation-t10",
+  "chunk": 10
+}
