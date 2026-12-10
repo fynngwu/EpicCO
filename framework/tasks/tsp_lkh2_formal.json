@@ -14,7 +14,7 @@
     2,
     3
   ],
-  "model": "deepseek-v4.1-flash",
+  "model": "cn:deepseek-v4.1-flash",
   "budget_h": 12,
   "session_cap_s": 10800,
   "prompt_template": "enhance_tsp_hetero.md",

@@ -2,8 +2,8 @@
 # Local operator commands for a formal TSP development campaign.
 set -euo pipefail
 
-usage() { echo "usage: $0 {start|stop|status|logs} <campaign> [t12]" >&2; exit 2; }
-[[ $# == 2 || ( $# == 3 && $3 == t12 ) ]] || usage
+usage() { echo "usage: $0 {start|stop|status|logs} <campaign> [t12|t14]" >&2; exit 2; }
+[[ $# == 2 || ( $# == 3 && ( $3 == t12 || $3 == t14 ) ) ]] || usage
 [[ $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || usage
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 action=$1
@@ -17,13 +17,41 @@ cd "$repo"
 
 case "$action" in
 start)
-    if [[ "$profile" == t12 && ! -d "$camp" ]]; then
-        test -f "$data/t12/development/task.json" || {
-            echo "Stage T12 with python3 framework/prepare_tsp_t12.py development" >&2; exit 1;
+    if [[ "$profile" != formal && ! -d "$camp" ]]; then
+        test -f "$data/$profile/development/task.json" || {
+            echo "Stage development with python3 framework/prepare_tsp_t12.py development --profile $profile" >&2
+            exit 1
         }
     fi
     umask 077
     mkdir -p "$SE_POOL" "$SE_ROOT/common"
+
+    if [[ "$profile" == t14 && ${SE_T14_SERVICE:-} != "$name" ]]; then
+        exec 8>"$SE_ROOT/service.lock"
+        flock -n 8 || { echo "Campaign launch already in progress" >&2; exit 1; }
+        [[ ! -f "$camp/DONE" ]] || { echo "Campaign already finished"; exit 0; }
+        PYTHONPATH=framework python3 -c 'import drive; drive.check_wb2api()'
+        now=$(date +%s)
+        deadline_file="$SE_ROOT/deadline.epoch"
+        if [[ ! -f "$deadline_file" ]]; then
+            printf '%s\n' "$((now + 43200))" >"$deadline_file.tmp"
+            mv "$deadline_file.tmp" "$deadline_file"
+        fi
+        remaining=$(($(<"$deadline_file") - now))
+        (( remaining > 25 )) || { echo "Campaign deadline reached"; exit 1; }
+        service_env=(--setenv="SE_T14_SERVICE=$name")
+        for var in SE_WB2API_BASE_URL SE_WB2API_TOKEN_FILE SE_TOOLCHAIN SE_TOOLCHAIN_BIN SE_TOOLCHAIN_IN \
+                   SE_POOL_CUDA_DEVICE SE_POOL_CUDA_SLOTS SE_POOL_CUDA_MPS SE_CUDA_ARCH \
+                   SE_REAL_HOME SE_HIDE SE_JAIL_PATH SE_JAIL_LD; do
+            [[ ! -v "$var" ]] || service_env+=(--setenv="$var=${!var}")
+        done
+        # Reserve time for systemd to kill the whole process group by the fixed deadline.
+        systemd-run --user --collect --unit="epicco-t14-$name" --working-directory="$repo" \
+            --property=Type=exec --property=KillMode=control-group \
+            --property="RuntimeMaxSec=$((remaining - 8))s" --property=TimeoutStopSec=5s \
+            "${service_env[@]}" /bin/bash "$repo/framework/tsp_experiment.sh" start "$name" t14 8>&-
+        exit
+    fi
     exec 9>"$SE_ROOT/launch.lock"
     flock -n 9 || { echo "Campaign launcher already running" >&2; exit 1; }
     [[ ! -f "$camp/DONE" ]] || { echo "Campaign already finished"; exit 0; }
@@ -39,7 +67,7 @@ start)
     export SE_TOOLCHAIN="${SE_TOOLCHAIN:-$repo/common/cuda}"
     export SE_TOOLCHAIN_BIN="${SE_TOOLCHAIN_BIN:-$SE_TOOLCHAIN/bin}"
     test -x "$SE_TOOLCHAIN_BIN/nvcc"
-    python3 -c 'import sys; sys.path.insert(0,"framework"); import drive; drive.opencode_go_token()'
+    PYTHONPATH=framework python3 -c 'import drive; drive.check_wb2api()'
     for asset in proot tools; do
         [[ -e "$SE_ROOT/common/$asset" ]] || ln -s "$repo/common/$asset" "$SE_ROOT/common/$asset"
     done
@@ -48,8 +76,8 @@ start)
         task=framework/tasks/tsp_lkh2_formal.json
         paths=("upstream=$data/LKH-2.0.12" "train_dir=$data/t06/development/instances"
                "bks=$data/t06/development/bks.json")
-        if [[ "$profile" == t12 ]]; then
-            task="$data/t12/development/task.json"
+        if [[ "$profile" != formal ]]; then
+            task="$data/$profile/development/task.json"
             paths=()
         fi
         python3 framework/setup_camp.py "$name" "$task" --no-fresh "${paths[@]}" \
@@ -60,8 +88,9 @@ start)
 import json, os, sys
 from pathlib import Path
 camp = json.loads(Path(sys.argv[1]).read_text())
-if (camp.get("dataset") == "tsp-lkh2-t12-v1") != (sys.argv[2] == "t12"):
-    sys.exit("Resume with the original dataset profile or use a new campaign name.")
+actual = camp.get("research_profile") or ("t12" if camp.get("dataset") == "tsp-lkh2-t12-v1" else "formal")
+if actual != sys.argv[2]:
+    sys.exit("Resume with the original research profile or use a new campaign name.")
 expected = (int(os.environ["SE_POOL_CUDA_SLOTS"]), os.environ["SE_POOL_CUDA_MPS"] == "1")
 if (camp.get("gpu_slots", 1), camp.get("gpu_mps", False)) != expected:
     sys.exit("Resume with the original GPU policy or use a new campaign name.")
@@ -70,8 +99,10 @@ PY
 
     pool_pid=
     calibration_pid=
+    watchdog_pid=
     mps=
     cleanup() {
+        if [[ -n "$watchdog_pid" ]]; then kill -- "-$watchdog_pid" 2>/dev/null || true; fi
         if [[ -n "$calibration_pid" ]]; then kill -- "-$calibration_pid" 2>/dev/null || true; fi
         if [[ -n "$pool_pid" ]]; then kill "$pool_pid" 2>/dev/null || true; wait "$pool_pid" || true; fi
         if [[ -n "$mps" ]]; then printf 'quit\n' | nvidia-cuda-mps-control || true; fi
@@ -79,6 +110,17 @@ PY
     trap cleanup EXIT
     trap 'touch "$camp/STOP"' INT TERM
     rm -f "$SE_POOL/STOP" "$camp/STOP"
+    if [[ "$profile" == t14 ]]; then
+        deadline=$(<"$SE_ROOT/deadline.epoch")
+        if [[ ! -f "$camp/enh/work/NOTICES.md" ]]; then
+            printf 'The 12-hour campaign ends at %s (Asia/Shanghai). Allow time for formal evaluation and its decision.\n' \
+                "$(TZ=Asia/Shanghai date -d "@$deadline" '+%F %T')" >"$camp/enh/work/NOTICES.md"
+        fi
+        # Signal the normal STOP path before the systemd backstop reaps the unit.
+        setsid bash -c 'wait_s=$(($1 - $(date +%s) - 25)); (( wait_s <= 0 )) || sleep "$wait_s"; touch "$2"' \
+            watchdog "$deadline" "$camp/STOP" 9>&- &
+        watchdog_pid=$!
+    fi
     if [[ "$SE_POOL_CUDA_MPS" == 1 ]]; then
         mps=$(mktemp -d "/tmp/epicco-mps.XXXXXX")
         export CUDA_MPS_PIPE_DIRECTORY="$mps"
@@ -124,6 +166,10 @@ stop)
 status)
     [[ -f "$camp/camp.json" ]] || { echo "No such campaign" >&2; exit 1; }
     python3 framework/judge.py "$camp" status
+    if [[ -f "$SE_ROOT/deadline.epoch" ]]; then
+        printf 'Campaign deadline %s (Asia/Shanghai)\n' \
+            "$(TZ=Asia/Shanghai date -d "@$(<"$SE_ROOT/deadline.epoch")" '+%F %T')"
+    fi
     for file in "$camp/priv/drive.json" "$SE_POOL/pool.info" "$SE_POOL/pool.hb"; do
         if [[ -f "$file" ]]; then printf '\n%s\n' "$file"; cat "$file"; printf '\n'; fi
     done

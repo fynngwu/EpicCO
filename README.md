@@ -23,15 +23,26 @@ Each solver produced by the framework has its own repository:
 - [proot](https://proot-me.github.io/) for the sandbox, Slurm for the job scripts
 - the compilers of the hosts: g++/gcc; a Rust toolchain for the bin-packing host
 - the Claude Code command-line client. The paper's campaigns used `claude-opus-5-5` with Claude Code login
-  credentials (override their location with `SE_CRED`). OpenCode Go uses the setup below.
+  credentials (override their location with `SE_CRED`). EpicCO TSP development uses DSF through WB2API.
 
-## OpenCode Go
+## DSF through WB2API
 
-Set the campaign's `model` to `deepseek-v4.1-flash` in its task JSON or campaign options.
-Provide the token through `SE_OPENCODE_GO_API_KEY` or set `SE_OPENCODE_GO_TOKEN_HELPER` to the path of
-a private executable that prints the token on stdout. Keep the credential outside the checkout.
-EpicCO uses the Claude Code Anthropic Messages endpoint at `https://opencode.ai/inference/go/anthropic`
-and allows `opencode.ai` in the PRoot network configuration for these sessions.
+Use `cn:deepseek-v4.1-flash` in the task JSON. Claude Code sends Anthropic Messages to the
+loopback endpoint in `SE_WB2API_BASE_URL` (default `http://127.0.0.1:17863`). The driver reads
+the credential from `~/.config/epicco/wb2api-token` or `SE_WB2API_TOKEN_FILE`. Keep the
+file outside the checkout, owned by the campaign operator and readable only by that user.
+
+If WB2API listens on the local operator computer at port 7863, use the existing SSH route to
+the GPU server to forward a remote loopback port:
+
+```bash
+ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes \
+  -R 127.0.0.1:17863:127.0.0.1:7863 gpu-server
+```
+
+Keep the local WB2API service and reverse tunnel available throughout development.
+See [T14 配置简报](docs/experiments/T14-report.zh-CN.md) for the TSP campaign profile,
+diagnostics and 12-hour limit.
 
 ## Running a campaign
 
@@ -108,7 +119,7 @@ continues to use its CPU build.
 Use [the TSP smoke task](framework/tasks/tsp_lkh2_hetero_smoke.json) with the LKH archive and
 two TSPLIB instances prepared as above. Set `SE_ROOT` to the checkout, bind the CUDA toolkit
 with `SE_TOOLCHAIN` for the agent sandbox, and put its `bin` directory on the Judge's build
-PATH (`SE_TOOLCHAIN_BIN`). Configure the OpenCode Go token helper and point `SE_POOL` at a
+PATH (`SE_TOOLCHAIN_BIN`). Configure the private WB2API credential and point `SE_POOL` at a
 running CUDA-enabled pool.
 
 ```sh
@@ -124,7 +135,9 @@ Use a separate campaign and evaluation protocol for performance measurements.
 
 ## Formal TSP protocol
 
-For the frozen large-instance T12 benchmark, use the [T12 protocol and setup instructions](docs/experiments/T12-report.zh-CN.md).
+For new autonomous development on the frozen T12 benchmark, use the
+[T14 configuration](docs/experiments/T14-report.zh-CN.md) and the
+[T12 evaluation protocol](docs/experiments/T12-report.zh-CN.md).
 
 Run `python3 framework/prepare_tsp_experiment.py` with `SE_ROOT` set and `SE_POOL`
 pointing to the intended local Pool. It downloads SHA-256-pinned TSPLIB files and prepares
@@ -198,20 +211,17 @@ budget expires. An operator stop ends the Agent, Judge and Pool. On relaunch,
 check the latest completed report and resubmit an interrupted evaluation if
 needed. Resume with the same campaign name and GPU policy.
 
-From the remote checkout, with an executable private OpenCode Go token helper:
+From the remote checkout after staging the T14 development data and configuring WB2API:
 
 ```sh
 cd ~/epicco-research
-export SE_OPENCODE_GO_TOKEN_HELPER="$PWD/common/tsp-baseline/opencode-go-token-helper"
-nohup framework/tsp_experiment.sh start tsp-formal \
-  > common/tsp-baseline/tsp-formal.launch.log 2>&1 < /dev/null &
-
-framework/tsp_experiment.sh status tsp-formal
-framework/tsp_experiment.sh logs tsp-formal
-framework/tsp_experiment.sh stop tsp-formal
+framework/tsp_experiment.sh start tsp-t14 t14
+framework/tsp_experiment.sh status tsp-t14 t14
+framework/tsp_experiment.sh logs tsp-t14 t14
+framework/tsp_experiment.sh stop tsp-t14 t14
 ```
 
-Campaign artifacts are under `common/tsp-baseline/experiments/tsp-formal/`. Status
+Campaign artifacts are under `common/tsp-baseline/experiments/tsp-t14/`. Status
 reports Pool CPU slots, active and queued jobs, and the current GPU policy. The
 launcher starts a private MPS daemon, calibrates stock LKH once and reuses the
 campaign on restart. Use `nvidia-smi dmon -s um -d 1` for GPU utilization and

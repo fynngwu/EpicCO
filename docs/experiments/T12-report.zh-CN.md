@@ -36,9 +36,11 @@
 
 ```bash
 python3 framework/prepare_tsp_t12.py development
-# 后续启动研发时，在已有的 CUDA 与 OpenCode Go 环境运行
+# 复现 T12 原始开发配置。新一轮研发采用 T14 配置。
 bash framework/tsp_experiment.sh start t12-dev t12
 ```
+
+新一轮自主研发使用 WB2API、多轮 v0 和短诊断。见 [T14 配置简报](T14-report.zh-CN.md)。
 
 开发目录下的 `task.json` 供 Judge 使用，`baseline-spec.json` 可在开发集上独立重测两条基线，准备时可用 `--pool` 指定其队列。终评在停止开发 Pool 后启动，并在操作员控制的目录单独准备。以下环境变量分别指向已冻结 Judge 版本的 `src`、新的终评目录、空闲物理核上的单个逻辑 CPU 和 GPU UUID。
 

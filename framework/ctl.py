@@ -28,7 +28,7 @@ if args[0] == "result":
         sys.exit(0)
     sys.exit("No request or response remains for " + rid + ". Check status and runs/ for the evaluation report.")
 
-detached = args[:2] == ["eval", "--async"]
+detached = len(args) > 1 and args[0] in ("eval", "diagnose") and args[1] == "--async"
 if detached:
     args.pop(1)
 rid = "%d_%d" % (time.time_ns(), os.getpid())

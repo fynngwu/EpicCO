@@ -70,6 +70,8 @@ def stage_instances(stage, rows, local, tsplib):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("development", "final"))
+    parser.add_argument("--profile", choices=("t12", "t14"), default="t12",
+                        help="T14 starts from native multi-run LKH and enables development diagnostics")
     parser.add_argument("--instances", type=Path, help="Reuse original .tsp files from T11")
     parser.add_argument("--output", type=Path, help="New directory for the selected split")
     parser.add_argument("--stock-tree", type=Path, default=BASE / "LKH-2.0.12")
@@ -77,6 +79,7 @@ def main():
     parser.add_argument("--candidate", type=Path, help="Frozen Judge version's src directory")
     args = parser.parse_args()
     final = args.mode == "final"
+    t14 = args.profile == "t14"
     if final and (args.output is None or args.candidate is None):
         parser.error("final requires --output and --candidate")
     if not final and args.candidate is not None:
@@ -88,7 +91,7 @@ def main():
         parser.error("--stock-tree must be the original CPU-only LKH-2.0.12 release")
 
     split = "test" if final else "development"
-    output = (args.output or BASE / "t12/development").resolve()
+    output = (args.output or BASE / args.profile / "development").resolve()
     if output.exists():
         parser.error(f"Output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -97,6 +100,7 @@ def main():
     stock = output / "stock"
     manifest = json.loads((TASKS / "tsp_lkh2_t12.json").read_text())
     rows = manifest["splits"][split]
+    multi_opts = manifest["baseline_opts"]["lkh2-multi"]
     suite = {
         "dir": str(output / "instances"),
         "bks": str(output / "bks.json"),
@@ -124,6 +128,8 @@ def main():
         if final:
             freeze_tree(args.candidate, stage / "candidate", include_cuda=True)
             spec["arms"]["candidate"] = {"tree": str(output / "candidate")}
+            if t14:
+                spec["arms"]["candidate"]["opts"] = multi_opts
             spec["exclusive_pool"] = True
             write_json(stage / "final-spec.json", spec)
         else:
@@ -136,6 +142,12 @@ def main():
                 "of end-to-end wall time, including solver and GPU startup, transfers and computation. "
                 "Builds and queue wait are outside that budget. Keep held-out evaluation for the frozen solver."
             )
+            if t14:
+                task.update(research_profile="t14", train_opts=multi_opts, diagnostics={
+                    "quick": {"instance": "d2103", "budget_s": 30},
+                    "search": {"instance": "rl5934", "budget_s": 90},
+                    "large": {"instance": "usa13509", "budget_s": 240},
+                })
             write_json(stage / "task.json", task)
             write_json(stage / "baseline-spec.json", spec)
         stage.rename(output)

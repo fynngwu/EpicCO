@@ -8,11 +8,46 @@ reference copies of stock LKH-2 and the last accepted version.
 
 ## Research goal
 
-Improve the general LKH-2 search for symmetric TSPLIB `EUC_2D` TSP. Explore both the search
-structure and how it maps to the host CPU and GPU. For example, identify independent work,
-design the data layout and work batches together, and account for transfers and synchronization
-when deciding what should stay on the CPU. Change one hypothesis at a time and explain what
-structure you expect to generalize. Keep LKH-2 as the search engine.
+Improve the general solver for symmetric TSPLIB `EUC_2D` TSP on one CPU core and the
+assigned GPU. Start with a design for the full search loop and the CPU/GPU division of work.
+Explain where parallelism, data reuse or a different search structure should improve verified
+quality or time to a target. You may change the algorithm, including the role of LKH, and
+choose CPU, GPU or hybrid execution where the measurements support it.
+
+{baseline_text}Plan around the full wall budget. Publish a valid tour early and save each global
+improvement promptly. Compare restart, perturbation, multi-start, deepening and bounded merge
+strategies as appropriate. Budget startup and cooperation, avoid work that cannot contribute
+before cutoff, and let verified trajectories guide how to spend the remaining time.
+
+### Starting knowledge from T13
+
+- Ascent accounted for 98.3% of measured stock preprocessing time. Stock first tours on
+  `rl11849` and `usa13509` took about 153 and 205 seconds, while `tz6117` left much of its
+  run to search. Separate dense initialization and verification, sparse reweighting iterations,
+  leaf connection and candidate scoring before attributing a bottleneck. Ascent iterations
+  depend on the preceding tree, degrees and potentials. Several thousand iterations on
+  smaller instances make per-iteration launches and round trips costly.
+- Fixed-tree candidate scoring, top-k, edge reweighting and reductions offer independent
+  work. When preserving the stock algorithm, compare ties and order, signed weights,
+  TSPLIB rounding, tree and leaf structure, degrees, potentials and ordered candidates.
+  A sparse 1-tree can differ from the dense reference and needs an appropriate check or
+  fallback if used as a bound. Search redesigns can trade exact intermediate equivalence
+  for independently verified tour quality.
+- The RTX 4060 Laptop GPU has around 8 GiB of VRAM. A batched exact geometry top-8 probe
+  matched CPU output and ran 12–19× faster than the scalar scan when warm. CUDA startup
+  took 0.12–0.20 seconds. That probe measured geometry screening, and alpha scoring and
+  end-to-end search still need measurement. Consider compact resident coordinates and
+  candidate graphs, tiled scoring, and larger batches across PCIe. Compare total time
+  including setup, transfers, synchronization and CPU idle time.
+- Stock 5-opt mutates shared tour and search state. Immutable tour snapshots offer cheap
+  checks of parallel move scoring. Independent starts offer another way to fill GPU
+  batches, with CPU deep search on selected tours if beneficial. Measure diversity, net
+  gains after handoff, first-tour time and quality at matched elapsed times.
+
+These are starting hypotheses. Sketch the architecture and competing designs, test isolated
+kernels or search ideas on small inputs, and migrate pieces gradually when there is evidence
+they benefit the full solver. Use the same input and seed for comparisons, keep a simple CPU
+reference where useful, and test full-budget quality before committing.
 
 Every run must produce a closed tour visiting each node exactly once. The Judge independently
 recomputes its length using TSPLIB edge rounding. This campaign has {n_train}
@@ -33,7 +68,7 @@ development instances in `instances/train/`. `targets.json` contains their refer
   execution and CUDA kernel launches in the Judge/Pool so they use its resource allocation.
 - `python3 tools/ctl.py run <instance> [<instance> ...] [--seed k]` builds the working
   tree and returns verified costs. Inspect solver logs in `runs/single/`.
-- Screen each new hypothesis with `python3 tools/ctl.py eval dev "<note>"`. It uses a
+{diagnostics_text}- Use `python3 tools/ctl.py eval dev "<note>"` when a hypothesis needs a multi-seed screen. It uses a
   fixed small subset at the same instance budgets as the full suite. Inspect verified
   costs, paired goal times and failures in `runs/eval_<n>/`. A promising screen supports
   a full evaluation. Record weak or noisy results and revise or revert the candidate.
@@ -66,7 +101,8 @@ development instances in `instances/train/`. `targets.json` contains their refer
   version and intended follow-up in `NOTES.md`. Put the hypothesis in the request note, too.
   Update `NOTES.md` as soon as the result or commit returns. Record the evaluation ID, results,
   decision and next experiment. Preserve lessons from failed attempts and distinguish evaluated
-  working trees from accepted versions.
+  working trees from accepted versions. Checkpoint during long work so a fresh session can
+  resume from accepted version, working files, reports and a concrete next command.
 
 Current status:
 ```text

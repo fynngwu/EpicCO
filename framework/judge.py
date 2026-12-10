@@ -250,7 +250,7 @@ class Judge:
                                     s, opts, "fresh"))
         return out
 
-    def run_items(self, plan, tag, prio=5):
+    def run_items(self, plan, tag, prio=5, cache_results=True):
         """plan: [(hash, bindir, item)]; runs everything in one pool submission; returns {(hash, key): rec}."""
         od = self.priv / "evals" / tag
         od.mkdir(parents=True, exist_ok=True)
@@ -295,6 +295,8 @@ class Judge:
             if r.get("gpu"):
                 rec["gpu"] = r["gpu"]
             out[(h, key)] = rec
+            if not cache_results:
+                continue
             by_h.setdefault(h, []).append(rec)
             if ok and grp == "train" and self.C.get("dynamic_ref"):
                 with self.lock:          # no best-known values exist: the reference is the best cost any version has reached
@@ -304,9 +306,10 @@ class Judge:
                 with self.lock:
                     if name not in self.fref or rec["cost"] < self.fref[name]:
                         self.fref[name] = rec["cost"]
-        for h, recs in by_h.items():
-            self.cache_put(h, recs)
-        self.save()
+        if cache_results:
+            for h, recs in by_h.items():
+                self.cache_put(h, recs)
+            self.save()
         return out
 
     def io_slack(self, path):
@@ -1289,6 +1292,61 @@ class Judge:
                     L.append("pending evaluation %s: %s" % (path.stem, " ".join(req.get("args", []))))
         return 0, "\n".join(L)
 
+    def do_diagnose(self, args):
+        presets = self.C.get("diagnostics", {})
+        if not presets:
+            return 2, "short diagnostics are unavailable for this campaign"
+        if len(args) != 1 or args[0] not in presets:
+            return 2, "usage: ctl.py diagnose " + "|".join(presets)
+        preset = presets[args[0]]
+        name, budget = preset["instance"], preset["budget_s"]
+        seed = self.C["seeds"][0]
+        _, path, size = next(t for t in self.train if t[0] == name)
+        if not 0 < budget < self.tl(size):
+            return 2, "diagnostic budget must be below the formal solver budget"
+        if not poolclient.pool_alive(self.pool):
+            return 3, "the compute pool is not reachable right now; try again in a few minutes"
+
+        start = time.monotonic()
+        h, bindir, err = self.build(self.W / "src")
+        if err:
+            return 1, "BUILD FAILED\n" + err
+        ch, cbin, err = self.committed_build()
+        if err:
+            return 1, "COMMITTED BUILD FAILED\n" + err
+        build_s = time.monotonic() - start
+        item = ("diagnostic", name, path, budget, seed, self.C.get("train_opts", {}), "train")
+        tag = f"diagnostic_{args[0]}_{time.time_ns()}"
+        plan = [(h, bindir, item)]
+        if ch != h:
+            plan.append((ch, cbin, item))
+        start = time.monotonic()
+        records = self.run_items(plan, tag, prio=3, cache_results=False)
+        pool_s = time.monotonic() - start
+
+        report_dir = self.W / "runs" / tag
+        report_dir.mkdir(parents=True)
+        lines = [f"Diagnostic {args[0]} on {name}, seed {seed}, {budget}s wall budget",
+                 f"Build/check {build_s:.1f}s, Pool batch including queue {pool_s:.1f}s"]
+        summary = {}
+        for arm, tree in (("candidate", h), ("committed", ch)):
+            record = records[tree, item[0]]
+            summary[arm] = {k: v for k, v in record.items() if k not in ("log", "sol")}
+            summary[arm]["tree"] = tree
+            if record["ok"]:
+                first = record["trace"][0][0]
+                final = record["trace"][-1][0]
+                lines.append(f"{arm} {tree[:8]}: cost {record['cost']}, first tour {first:.2f}s, "
+                             f"last improvement {final:.2f}s, elapsed {record['elapsed']:.2f}s")
+            else:
+                lines.append(f"{arm} {tree[:8]}: {record['msg']}")
+            if Path(record["log"]).exists():
+                self.copy_log(record["log"], report_dir / f"{arm}.log")
+        lines.append(f"Verified progress and solver logs: runs/{tag}/")
+        (report_dir / "progress.json").write_text(json.dumps(summary, indent=2) + "\n")
+        (report_dir / "summary.txt").write_text("\n".join(lines) + "\n")
+        return (0 if all(record["ok"] for record in records.values()) else 1), "\n".join(lines)
+
     def do_run(self, names, seed, long=False):
         if not poolclient.pool_alive(self.pool):
             return 3, "the compute pool is not reachable right now; try again in a few minutes"
@@ -1733,6 +1791,8 @@ class Judge:
                 return self.after_decision(rc, txt)
             if cmd == "status":
                 return self.do_status()
+            if cmd == "diagnose":
+                return self.do_diagnose(a)
             if cmd == "run":
                 seed = 1
                 names = []
@@ -1749,8 +1809,9 @@ class Judge:
                 if len(names) == 2 and names[1].isdigit():     # old form: run <instance> <seed>
                     seed, names = int(names[1]), names[:1]
                 return self.do_run(names, seed, long)
-            return 2, "commands: status | run <instance> [<instance> ...] [--seed k] [--long] | probe <instance> ... \"note\" | eval %s|full \"note\" | commit \"note\" | revert" % (
-                "screen" if self.C.get("v4") else "dev")
+            diagnostic = " | diagnose " + "|".join(self.C["diagnostics"]) if self.C.get("diagnostics") else ""
+            return 2, ("commands: status | run <instance> [<instance> ...] [--seed k] [--long] | probe <instance> ... \"note\" | eval %s|full \"note\" | commit \"note\" | revert" % (
+                "screen" if self.C.get("v4") else "dev")) + diagnostic
         if cmd == "submit":
             return self.do_submit(" ".join(a))
         if cmd == "feedback":

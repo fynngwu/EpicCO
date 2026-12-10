@@ -14,7 +14,7 @@
   ],
   "budget_h": 0.05,
   "session_cap_s": 120,
-  "model": "deepseek-v4.1-flash",
+  "model": "cn:deepseek-v4.1-flash",
   "prompt_template": "enhance_tsp_hetero.md",
   "prompt": {
     "protocol_text": "This short smoke suite uses scaled wall budgets. Its elapsed times are diagnostic.",

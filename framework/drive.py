@@ -8,13 +8,16 @@ session that dies at once is not charged.
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+from urllib.parse import urlsplit
 
 FW = Path(__file__).resolve().parent
 sys.path.insert(0, str(FW))
@@ -49,22 +52,51 @@ def ask(box, cmd, args=(), timeout=7200):
     return d.get("text", "")
 
 
-OPENCODE_GO_MODEL = "deepseek-v4.1-flash"
-OPENCODE_GO_HOST = "opencode.ai"
+WB2API_MODEL = "cn:deepseek-v4.1-flash"
 
 
-def opencode_go_token():
-    token = os.environ.get("SE_OPENCODE_GO_API_KEY")
-    helper = os.environ.get("SE_OPENCODE_GO_TOKEN_HELPER")
-    if not token and helper:
-        try:
-            token = subprocess.run([helper], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                   check=True, timeout=10, text=True).stdout.strip()
-        except (OSError, subprocess.SubprocessError, UnicodeError):
-            raise RuntimeError("OpenCode Go token helper failed") from None
+def wb2api_config():
+    base_url = os.environ.get("SE_WB2API_BASE_URL", "http://127.0.0.1:17863")
+    endpoint = urlsplit(base_url)
+    if (endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or not endpoint.port
+            or endpoint.username or endpoint.password or endpoint.path not in ("", "/")
+            or endpoint.query or endpoint.fragment or any(char.isspace() for char in base_url)):
+        raise RuntimeError("SE_WB2API_BASE_URL must be an HTTP loopback endpoint without /v1")
+    token_path = Path(os.environ.get("SE_WB2API_TOKEN_FILE", "~/.config/epicco/wb2api-token")).expanduser()
+    try:
+        with token_path.open() as stream:
+            info = os.fstat(stream.fileno())
+            if info.st_uid != os.getuid() or info.st_mode & 0o077 or not stat.S_ISREG(info.st_mode):
+                raise RuntimeError("WB2API token file must be private and owned by the operator")
+            token = stream.read().strip()
+    except (OSError, UnicodeError):
+        raise RuntimeError("Set SE_WB2API_TOKEN_FILE to a readable private WB2API token file") from None
     if not token or any(char.isspace() for char in token):
-        raise RuntimeError("Set SE_OPENCODE_GO_API_KEY or an executable SE_OPENCODE_GO_TOKEN_HELPER")
-    return token
+        raise RuntimeError("Invalid WB2API token file")
+    return base_url.rstrip("/"), token
+
+
+def check_wb2api():
+    base_url, token = wb2api_config()
+    endpoint = urlsplit(base_url)
+    try:
+        with closing(HTTPConnection(endpoint.hostname, endpoint.port, timeout=5)) as client:
+            client.request("GET", "/v1/models", headers={"Authorization": "Bearer " + token})
+            with client.getresponse() as response:
+                if response.status != 200:
+                    raise RuntimeError(f"WB2API model discovery returned HTTP {response.status}")
+                models = json.load(response)["data"]
+    except (HTTPException, OSError, ValueError, KeyError):
+        raise RuntimeError("WB2API model list unavailable; check the reverse tunnel and credential") from None
+    if not any(row.get("id") == WB2API_MODEL for row in models):
+        raise RuntimeError(f"WB2API does not list {WB2API_MODEL}")
+
+
+def relay_redacted(source, destination, secret):
+    with source:
+        for line in source:
+            destination.write(line.replace(secret, b"[redacted]"))
+            destination.flush()
 
 
 def run_session(cd, who, prompt, timeout, tag, model, tick=None):
@@ -72,8 +104,10 @@ def run_session(cd, who, prompt, timeout, tag, model, tick=None):
     ended at once and that string is returned as r["interrupt"]."""
     logs = cd / "logs"
     pf, tf, ef = logs / (tag + ".prompt.md"), logs / (tag + ".jsonl"), logs / (tag + ".err")
-    go = model == OPENCODE_GO_MODEL
-    hosts = [OPENCODE_GO_HOST] if go else jail.ALLOW_HOSTS
+    wb2api = model in (WB2API_MODEL, "deepseek-v4.1-flash")
+    if wb2api:
+        model = WB2API_MODEL
+    hosts = ["127.0.0.1"] if wb2api else jail.ALLOW_HOSTS
     env = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1",
            "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
@@ -83,34 +117,41 @@ def run_session(cd, who, prompt, timeout, tag, model, tick=None):
     args = ["claude", "-p", "--model", model, "--dangerously-skip-permissions",
             "--disallowedTools", DENY, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
             "--output-format", "stream-json", "--verbose", "--max-turns", "5000"]
-    if go:
-        env.update(ANTHROPIC_BASE_URL=f"https://{OPENCODE_GO_HOST}/inference/go/anthropic",
-                   ANTHROPIC_AUTH_TOKEN=opencode_go_token(),
+    if wb2api:
+        base_url, token = wb2api_config()
+        env.update(ANTHROPIC_BASE_URL=base_url,
+                   ANTHROPIC_AUTH_TOKEN=token,
                    ANTHROPIC_DEFAULT_HAIKU_MODEL=model, ANTHROPIC_DEFAULT_OPUS_MODEL=model,
                    ANTHROPIC_DEFAULT_SONNET_MODEL=model,
-                   CLAUDE_CODE_SHELL_PREFIX=jail.REAL_HOME + "/.epicco-go-shell")
-        args += ["--setting-sources", ""]
+                   CLAUDE_CODE_SHELL_PREFIX=jail.REAL_HOME + "/.epicco-wb2api-shell")
+        args += ["--setting-sources", "", "--no-session-persistence"]
     marker = "%s:%s" % (cd.name, tag)
     env["SE_SESSION"] = marker
     cpus = jail.alloc_cpus("%s/%s" % (cd.name, who), cores=2)
     pf.write_text(prompt)
-    # Go uses a separate network configuration and passes the token in the process environment, never in argv.
-    network = tempfile.TemporaryDirectory(prefix="epicco-go-") if go else nullcontext()
+    # WB2API credentials are scoped to the Claude Code process environment.
+    network = tempfile.TemporaryDirectory(prefix="epicco-wb2api-") if wb2api else nullcontext()
     with network as etc_dir, open(pf, "rb") as fin, open(tf, "wb") as fout, open(ef, "wb") as ferr:
         binds = ()
-        if go:
-            jail.write_net_files(etc_dir, hosts)
+        if wb2api:
+            jail.write_net_files(etc_dir, ())
             shell = Path(etc_dir) / "shell-prefix"
             # Claude Code passes the assembled tool command as one argument.
             shell.write_text('#!/bin/sh\nif [ "$1" = "-c" ]; then shift; fi\n'
-                             'unset ANTHROPIC_AUTH_TOKEN\nexec /bin/bash -c "$1"\n')
+                             'unset ANTHROPIC_AUTH_TOKEN NO_PROXY no_proxy\nexec /bin/bash -c "$1"\n')
             shell.chmod(0o700)
             binds = ((shell, env["CLAUDE_CODE_SHELL_PREFIX"]),)
-        cmd = jail.jail_cmd(cd / who, args, env=None if go else env, cred=not go,
-                            etc_dir=etc_dir, cpus=cpus, inherit_env=go, binds=binds)
-        child_env = jail.proot_env(jail.jail_env(env) if go else None)
+        cmd = jail.jail_cmd(cd / who, args, env=None if wb2api else env, cred=not wb2api,
+                            etc_dir=etc_dir, cpus=cpus, inherit_env=wb2api, binds=binds)
+        child_env = jail.proot_env(jail.jail_env(env) if wb2api else None)
         t0 = time.time()
-        p = subprocess.Popen(cmd, stdin=fin, stdout=fout, stderr=ferr, env=child_env, start_new_session=True)
+        p = subprocess.Popen(cmd, stdin=fin, stdout=subprocess.PIPE if wb2api else fout,
+                             stderr=subprocess.PIPE if wb2api else ferr, env=child_env, start_new_session=True)
+        if wb2api:
+            relays = [threading.Thread(target=relay_redacted, args=(pipe, output, token.encode()), daemon=True)
+                      for pipe, output in ((p.stdout, fout), (p.stderr, ferr))]
+            for relay in relays:
+                relay.start()
         (logs / (tag + ".pid")).write_text(str(p.pid))
         timed, interrupt = False, None
         while True:
@@ -131,8 +172,11 @@ def run_session(cd, who, prompt, timeout, tag, model, tick=None):
                     pass
                 p.wait()
                 break
+        jail.kill_session(marker)        # whatever the session started and left behind
+        if wb2api:
+            for relay in relays:
+                relay.join()
     el = time.time() - t0
-    jail.kill_session(marker)            # whatever the session started and left behind
     tail = b""
     try:
         with open(tf, "rb") as f:
@@ -169,11 +213,24 @@ def enh_prompt(cd, C, n, session_seconds=None, campaign_seconds=None):
     fresh = bool(C.get("fresh"))
     kw = dict(pr)
     if C.get("selection") == tsp_protocol.PROTOCOL:
+        if C.get("research_profile") == "t14":
+            kw["diagnostics_text"] = (
+                "- Use `python3 tools/ctl.py diagnose quick|search|large` for one paired development seed. "
+                "The presets are d2103 / 30 s, rl5934 / 90 s and usa13509 / 240 s. Begin with quick and "
+                "use larger presets when they address the hypothesis. See `runs/diagnostic_*/` for verified "
+                "progress and solver logs. These measurements provide research feedback only.\n"
+            )
+            kw["baseline_text"] = (
+                "The initial tree uses native multi-run LKH with one shared preprocessing pass, "
+                "RUNS=10000 and STOP_AT_OPTIMUM=NO under the 600-second wall limit. "
+                "The launch parameters reproduce that reference behaviour. You may redesign the search, "
+                "including how the solver interprets those parameters, to improve the verified result.\n"
+            )
         # An in-flight evaluation owns the request loop. Use the same status reader without queuing behind it.
         status = Judge(cd).do_status()[1]
         if session_seconds is not None and campaign_seconds is not None:
             kw["time_left"] = ("At session start, this session has about %.0f minutes and the campaign has about %.0f "
-                               "minutes of Agent time left." % (session_seconds / 60, campaign_seconds / 60))
+                               "minutes left." % (session_seconds / 60, campaign_seconds / 60))
     else:
         status = ask(cd / "enh" / "work" / "box", "status")
     kw.update(session=n, cwd=jail.REAL_HOME + "/work", n_train=C["n_train"],
@@ -252,6 +309,9 @@ def main(camp_dir):
     (cd / "logs").mkdir(exist_ok=True)
     model = C.get("model", "claude-opus-5-5")
     budget = float(C.get("budget_h", 4.0)) * 3600
+    wall_deadline = None
+    if C.get("research_profile") == "t14":
+        wall_deadline = int((cd.parent.parent / "deadline.epoch").read_text()) - 25
     sp = cd / "priv" / "drive.json"
     st = json.loads(sp.read_text()) if sp.exists() else {"used": 0.0, "enh": 0, "gen": 0, "done_streak": 0, "started": time.time()}
     lock = threading.Lock()
@@ -421,6 +481,11 @@ def main(camp_dir):
         # session_cap_s: a session is ended after that long and the next one starts with an empty context and NOTES.md
         # (11-10: one 4-hour session per arm stayed on its first idea's parameters for 3.5 hours)
         remaining = budget - st["used"]
+        if wall_deadline is not None:
+            remaining = min(remaining, wall_deadline - time.time())
+            if remaining <= 0:
+                why = "wall deadline"
+                break
         session_cap = min(remaining, float(C.get("session_cap_s", 1e12)))
         r = run_session(cd, "enh", enh_prompt(cd, C, n, session_cap, remaining), session_cap,
                         "enh_%03d" % n, model, tick=tick)
@@ -458,7 +523,9 @@ def main(camp_dir):
             log(cd, "agent reported done twice: ending early")
             break
     stop.set()
-    finished = why in ("budget used", "agent done")
+    finished = why in ("budget used", "agent done", "wall deadline")
+    if wall_deadline is not None and time.time() >= wall_deadline:
+        finished = True
     if finished:
         st["finished"] = time.time()
     save()
