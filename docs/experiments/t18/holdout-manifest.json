@@ -1,0 +1,42 @@
+{
+  "id": "tsp-lkh2-t18-blind-v1",
+  "manifest_sha256": "1ebe4c4f98f737aae8ac9af7c73a8a5f3236378dde1c1314a69acab5e6fba73a",
+  "wall_budget_s": 30,
+  "solver_seeds": [
+    810001,
+    810002,
+    810003
+  ],
+  "instances": [
+    {
+      "name": "test-uniform-4000",
+      "family": "uniform",
+      "n": 4000,
+      "sha256": "05bc7c61a4192abe09d3452cfa8140340d99d75642f9410087f89caba0a7195f"
+    },
+    {
+      "name": "test-clusters-4000",
+      "family": "clusters",
+      "n": 4000,
+      "sha256": "29a2d622ee526068d72c9ef5dc801eff17b734dfd5d4179dff5182626d14042d"
+    },
+    {
+      "name": "test-density-4000",
+      "family": "density",
+      "n": 4000,
+      "sha256": "28a9b40dc690e2e7ee3bccb559560605f7b9dac56ad8c29b2fae0435bc5bf1e5"
+    },
+    {
+      "name": "test-grid-4000",
+      "family": "grid",
+      "n": 4000,
+      "sha256": "d2aa21e6856bc75a2bc62b1badccb0c6e9c70d697fa46d4c0cbb420e45cc4e6f"
+    },
+    {
+      "name": "test-strip-4000",
+      "family": "strip",
+      "n": 4000,
+      "sha256": "53113c7e355206b0aa002778b60fafeafa9fecf1e0504f281aaa2e1434607ab9"
+    }
+  ]
+}
