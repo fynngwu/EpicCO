@@ -6,9 +6,9 @@ Protocol (plain files under <root>):
   running/<id>.json  the same file while the job runs
   done/<id>.json     {"id", "rc", "elapsed", "timed_out", "cpu", "start"}
 Ids sort as priority then submission time, so the queue is FIFO within a priority.
-One job per PHYSICAL core (the first hardware thread of every core in this job's cpuset; the sibling stays idle),
-so a time-limited solver run always owns a whole core.
-A queue entry with "gpu": true needs one of this worker's CUDA slots and one CPU core.
+By default, use the first hardware thread of each physical core in the worker's affinity.
+SE_POOL_CPU_SLOTS=logical uses both sibling threads as separate slots.
+A queue entry with "gpu": true needs one of this worker's CUDA slots and one CPU slot.
 SE_POOL_CUDA_SLOTS defaults to one. A worker holds the host-local CUDA lock from
 its first running GPU job until its last one exits, so separate workers cannot
 combine their GPU slots. Set SE_POOL_CUDA_MPS=1 with a private MPS pipe directory.
@@ -23,10 +23,16 @@ import time
 from pathlib import Path
 
 
-def phys_slots():
-    seen = {}
+def cpu_slots():
+    mode = os.environ.get("SE_POOL_CPU_SLOTS", "physical")
     excl = {int(x) for x in os.environ.get("SE_POOL_EXCLUDE", "").replace(",", " ").split()}   # CPUs kept for the agent session
-    for c in sorted(os.sched_getaffinity(0) - excl):
+    cpus = sorted(os.sched_getaffinity(0) - excl)
+    if mode == "logical":
+        return cpus
+    if mode != "physical":
+        sys.exit("SE_POOL_CPU_SLOTS must be physical or logical")
+    seen = {}
+    for c in cpus:
         try:
             sib = open(f"/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list").read().strip()
         except OSError:
@@ -36,7 +42,7 @@ def phys_slots():
 
 
 def try_cuda_lock():
-    """Allow one CUDA job across this user's workers on the host."""
+    """Limit CUDA dispatch to one worker at a time across this user's pools."""
     fd = os.open(f"/tmp/epicco-cuda-{os.getuid()}.lock",
                  os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
     try:
@@ -67,7 +73,7 @@ def main(root):
     hbf = root / ("pool.hb.w" + wid if wid else "pool.hb")
     term = []
     signal.signal(signal.SIGTERM, lambda *a: term.append(1))
-    slots = phys_slots()
+    slots = cpu_slots()
     gpu_slots = int(os.environ.get("SE_POOL_CUDA_SLOTS", "1"))
     gpu_mps = os.environ.get("SE_POOL_CUDA_MPS") == "1"
     mps_pipe = os.environ.get("CUDA_MPS_PIPE_DIRECTORY") if gpu_mps else None

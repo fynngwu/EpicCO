@@ -14,9 +14,12 @@ export SE_ROOT="$data/experiments/$name"
 export SE_POOL="$SE_ROOT/pool"
 camp="$SE_ROOT/camp/$name"
 members=("$camp")
+pools=("$SE_POOL")
 if [[ "$profile" == t17 ]]; then
     members=("${camp}_G" "${camp}_S1" "${camp}_S2")
     camp=${members[0]}
+    pools=()
+    for member in "${members[@]}"; do pools+=("$SE_ROOT/pools/${member##*/}"); done
 fi
 cd "$repo"
 
@@ -39,7 +42,7 @@ start)
         }
     fi
     umask 077
-    mkdir -p "$SE_POOL" "$SE_ROOT/common"
+    mkdir -p "$SE_ROOT/common"
 
     if [[ "$profile" == t14 && ${SE_T14_SERVICE:-} != "$name" ]]; then
         exec 8>"$SE_ROOT/service.lock"
@@ -75,8 +78,16 @@ start)
     export SE_POOL_CUDA_MPS="${SE_POOL_CUDA_MPS:-1}"
     [[ "$SE_POOL_CUDA_MPS" == 0 || "$SE_POOL_CUDA_MPS" == 1 ]] || usage
     [[ "$SE_POOL_CUDA_SLOTS" =~ ^[1-9][0-9]*$ ]] || usage
-    eval "$(python3 cluster/cpus.py 2)"
-    (( SE_POOL_CUDA_SLOTS <= SE_NPOOL )) || { echo "More GPU slots than Pool CPU cores" >&2; exit 1; }
+    if [[ "$profile" == t17 ]]; then
+        cpu_groups=$(python3 cluster/cpus.py --partition 8 4 4)
+        mapfile -t member_cpus <<<"$cpu_groups"
+        export SE_POOL_CPU_SLOTS="${SE_POOL_CPU_SLOTS:-physical}"
+        [[ "$SE_POOL_CPU_SLOTS" == physical || "$SE_POOL_CPU_SLOTS" == logical ]] || usage
+        unset SE_POOL_EXCLUDE
+    else
+        eval "$(python3 cluster/cpus.py 2)"
+        (( SE_POOL_CUDA_SLOTS <= SE_NPOOL )) || { echo "More GPU slots than Pool CPU cores" >&2; exit 1; }
+    fi
     export SE_POOL_CUDA_DEVICE
     SE_POOL_CUDA_DEVICE=$(nvidia-smi -i "${SE_POOL_CUDA_DEVICE:-0}" --query-gpu=uuid --format=csv,noheader)
     export SE_TOOLCHAIN="${SE_TOOLCHAIN:-$repo/common/cuda}"
@@ -95,7 +106,7 @@ from pathlib import Path
 from prepare_tsp_t17 import campaigns
 
 campaigns(Path(sys.argv[1]), sys.argv[2], Path(os.environ["SE_ROOT"]),
-          os.environ["SE_POOL_CUDA_SLOTS"], os.environ["SE_POOL_CUDA_MPS"])
+          os.environ["SE_POOL_CUDA_SLOTS"], os.environ["SE_POOL_CUDA_MPS"], os.environ["SE_POOL_CPU_SLOTS"])
 PY_T17
     elif [[ ! -d "$camp" ]]; then
         task=framework/tasks/tsp_lkh2_formal.json
@@ -122,19 +133,36 @@ if (camp.get("gpu_slots", 1), camp.get("gpu_mps", False)) != expected:
 PY
     fi
 
-    pool_pid=
+    pool_pids=()
     calibration_pid=
     watchdog_pid=
     mps=
+    start_pool() {
+        local pool=$1 logfile=$2 pid attempt
+        shift 2
+        mkdir -p "$pool"
+        rm -f "$pool/STOP" "$pool/pool.hb"
+        "$@" python3 framework/pool.py "$pool" >>"$logfile" 2>&1 9>&- &
+        pid=$!
+        pool_pids+=("$pid")
+        for attempt in {1..30}; do
+            kill -0 "$pid" || break
+            [[ -s "$pool/pool.hb" ]] && return 0
+            sleep 0.2
+        done
+        echo "Pool did not start: $pool (see $logfile)" >&2
+        return 1
+    }
     cleanup() {
+        local pid
         if [[ -n "$watchdog_pid" ]]; then kill -- "-$watchdog_pid" 2>/dev/null || true; fi
         if [[ -n "$calibration_pid" ]]; then kill -- "-$calibration_pid" 2>/dev/null || true; fi
-        if [[ -n "$pool_pid" ]]; then kill "$pool_pid" 2>/dev/null || true; wait "$pool_pid" || true; fi
+        for pid in "${pool_pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+        for pid in "${pool_pids[@]}"; do wait "$pid" || true; done
         if [[ -n "$mps" ]]; then printf 'quit\n' | nvidia-cuda-mps-control || true; fi
     }
     trap cleanup EXIT
     trap stop_members INT TERM
-    rm -f "$SE_POOL/STOP"
     for member in "${members[@]}"; do rm -f "$member/STOP"; done
     if [[ "$profile" == t14 ]]; then
         deadline=$(<"$SE_ROOT/deadline.epoch")
@@ -159,23 +187,18 @@ PY
         done
         test -S "$mps/control"
     fi
-    # A stale heartbeat from an earlier launch must not satisfy the readiness check.
-    rm -f "$SE_POOL/pool.hb"
-    python3 framework/pool.py "$SE_POOL" >>"$SE_ROOT/pool.log" 2>&1 9>&- &
-    pool_pid=$!
-    for attempt in {1..30}; do
-        kill -0 "$pool_pid"
-        [[ -s "$SE_POOL/pool.hb" ]] && break
-        sleep 0.2
-    done
-    test -s "$SE_POOL/pool.hb"
-    printf 'Agent CPUs %s, Pool cores %s, GPU slots %s, MPS %s\n' \
-        "$SE_SESSION_CPUS" "$SE_NPOOL" "$SE_POOL_CUDA_SLOTS" "$SE_POOL_CUDA_MPS"
     if [[ "$profile" == t17 ]]; then
+        for i in "${!members[@]}"; do
+            start_pool "${pools[i]}" "${members[i]}/logs/pool.log" taskset -c "${member_cpus[i]}"
+            printf '%s CPUs %s, Pool %s slots, GPU slots %s, MPS %s\n' \
+                "${members[i]##*/}" "${member_cpus[i]}" "$SE_POOL_CPU_SLOTS" "$SE_POOL_CUDA_SLOTS" "$SE_POOL_CUDA_MPS"
+        done
         pids=()
-        for member in "${members[@]}"; do
+        for i in "${!members[@]}"; do
+            member=${members[i]}
             [[ ! -f "$member/DONE" && ! -f "$member/STOP" ]] || continue
             (
+                export SE_SESSION_CPUS=${member_cpus[i]}
                 if ! grep -q '^mean over seeds' "$member/logs/calib.out" 2>/dev/null; then
                     taskset -c "$SE_SESSION_CPUS" python3 -u framework/judge.py "$member" calib >"$member/logs/calib.out" 2>&1
                 fi
@@ -193,6 +216,9 @@ PY
         done
         exit "$result"
     fi
+    start_pool "$SE_POOL" "$SE_ROOT/pool.log"
+    printf 'Agent CPUs %s, Pool cores %s, GPU slots %s, MPS %s\n' \
+        "$SE_SESSION_CPUS" "$SE_NPOOL" "$SE_POOL_CUDA_SLOTS" "$SE_POOL_CUDA_MPS"
     if ! grep -q '^mean over seeds' "$camp/logs/calib.out" 2>/dev/null; then
         setsid taskset -c "$SE_SESSION_CPUS" python3 -u framework/judge.py "$camp" calib \
             >"$camp/logs/calib.out" 2>&1 9>&- &
@@ -213,18 +239,19 @@ stop)
     ;;
 status)
     [[ -f "$camp/camp.json" ]] || { echo "No such campaign" >&2; exit 1; }
-    for member in "${members[@]}"; do
+    for i in "${!members[@]}"; do
+        member=${members[i]}
         [[ -f "$member/camp.json" ]] || continue
         if [[ "$profile" == t17 ]]; then printf '\n%s\n' "${member##*/}"; fi
         python3 framework/judge.py "$member" status
+        for file in "$member/priv/drive.json" "${pools[i]}/pool.info" "${pools[i]}/pool.hb"; do
+            if [[ -f "$file" ]]; then printf '\n%s\n' "$file"; cat "$file"; printf '\n'; fi
+        done
     done
     if [[ -f "$SE_ROOT/deadline.epoch" ]]; then
         printf 'Campaign deadline %s (Asia/Shanghai)\n' \
             "$(TZ=Asia/Shanghai date -d "@$(<"$SE_ROOT/deadline.epoch")" '+%F %T')"
     fi
-    for file in "$camp/priv/drive.json" "$SE_POOL/pool.info" "$SE_POOL/pool.hb"; do
-        if [[ -f "$file" ]]; then printf '\n%s\n' "$file"; cat "$file"; printf '\n'; fi
-    done
     if [[ -f "$camp/priv/ledger.jsonl" ]]; then
         python3 - "$camp/priv/ledger.jsonl" <<'PY_STATUS'
 import json, sys
@@ -248,6 +275,7 @@ logs)
     files=()
     for member in "${members[@]}"; do
         files+=("$member/logs/drive.log" "$member/logs/judge.log" "$member/priv/ledger.jsonl")
+        if [[ "$profile" == t17 ]]; then files+=("$member/logs/pool.log"); fi
     done
     tail -n 15 -F "${files[@]}"
     ;;

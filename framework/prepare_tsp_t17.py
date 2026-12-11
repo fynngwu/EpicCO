@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import random
 import re
 import subprocess
@@ -156,7 +157,7 @@ def stage(out, tree, pool, manifest, split, candidate):
     write_json(out / "task.json", task)
 
 
-def campaigns(task_path, group, root, gpu_slots, gpu_mps):
+def campaigns(task_path, group, root, gpu_slots, gpu_mps, cpu_slots):
     task = json.loads(task_path.read_text())
     policies = task["t17_islands"]
     names = {label: f"{group}_{label}" for label in policies}
@@ -164,11 +165,13 @@ def campaigns(task_path, group, root, gpu_slots, gpu_mps):
     for label, policy in policies.items():
         name = names[label]
         config = root / "camp" / name / "camp.json"
-        gpu = {"gpu_slots": int(gpu_slots), "gpu_mps": gpu_mps == "1"}
+        pool = str(root / "pools" / name)
+        resources = {"gpu_slots": int(gpu_slots), "gpu_mps": gpu_mps == "1", "cpu_slots": cpu_slots}
         if config.is_file():
             current = json.loads(config.read_text())
-            if current.get("research_profile") != "t17" or any(current.get(k) != v for k, v in gpu.items()):
-                raise ValueError(f"Resume {name} with its original profile and GPU policy")
+            expected = {"research_profile": "t17", "pool": pool, **resources}
+            if any(current.get(key) != value for key, value in expected.items()):
+                raise ValueError(f"Resume {name} with its original resource configuration or use a new campaign name")
             continue
         scout = label != "G"
         offset = policy["seed_offset"]
@@ -183,9 +186,10 @@ def campaigns(task_path, group, root, gpu_slots, gpu_mps):
         opts = dict(group=group, role=policy["role"], sync_main=scout,
                     peers=[other for other in names.values() if other != name], island_text=coordination,
                     v4={**task["v4"], "seed_offset": offset, "base_seeds": seeds},
-                    seeds=seeds, calibration_seeds=seeds[:len(task["v4"]["cand_seeds"])], **gpu)
+                    seeds=seeds, calibration_seeds=seeds[:len(task["v4"]["cand_seeds"])], **resources)
         subprocess.run([sys.executable, str(setup), name, str(task_path), "--no-fresh",
-                        *(f"{key}={json.dumps(value)}" for key, value in opts.items())], check=True)
+                        *(f"{key}={json.dumps(value)}" for key, value in opts.items())],
+                       env=dict(os.environ, SE_POOL=pool), check=True)
 
 
 def main():
