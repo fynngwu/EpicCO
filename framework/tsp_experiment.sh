@@ -2,8 +2,8 @@
 # Local operator commands for a formal TSP development campaign.
 set -euo pipefail
 
-usage() { echo "usage: $0 {start|stop|status|logs} <campaign> [t12|t14]" >&2; exit 2; }
-[[ $# == 2 || ( $# == 3 && ( $3 == t12 || $3 == t14 ) ) ]] || usage
+usage() { echo "usage: $0 {start|stop|status|logs} <campaign> [t12|t14|t17]" >&2; exit 2; }
+[[ $# == 2 || ( $# == 3 && ( $3 == t12 || $3 == t14 || $3 == t17 ) ) ]] || usage
 [[ $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || usage
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 action=$1
@@ -13,13 +13,28 @@ data="$repo/common/tsp-baseline"
 export SE_ROOT="$data/experiments/$name"
 export SE_POOL="$SE_ROOT/pool"
 camp="$SE_ROOT/camp/$name"
+members=("$camp")
+if [[ "$profile" == t17 ]]; then
+    members=("${camp}_G" "${camp}_S1" "${camp}_S2")
+    camp=${members[0]}
+fi
 cd "$repo"
+
+stop_members() {
+    for member in "${members[@]}"; do
+        [[ ! -d "$member" ]] || touch "$member/STOP"
+    done
+}
 
 case "$action" in
 start)
     if [[ "$profile" != formal && ! -d "$camp" ]]; then
         test -f "$data/$profile/development/task.json" || {
-            echo "Stage development with python3 framework/prepare_tsp_t12.py development --profile $profile" >&2
+            if [[ "$profile" == t17 ]]; then
+                echo "Stage with python3 framework/prepare_tsp_t17.py development '$data/t17/development'" >&2
+            else
+                echo "Stage development with python3 framework/prepare_tsp_t12.py development --profile $profile" >&2
+            fi
             exit 1
         }
     fi
@@ -54,7 +69,7 @@ start)
     fi
     exec 9>"$SE_ROOT/launch.lock"
     flock -n 9 || { echo "Campaign launcher already running" >&2; exit 1; }
-    [[ ! -f "$camp/DONE" ]] || { echo "Campaign already finished"; exit 0; }
+    if [[ "$profile" != t17 && -f "$camp/DONE" ]]; then echo "Campaign already finished"; exit 0; fi
 
     export SE_POOL_CUDA_SLOTS="${SE_POOL_CUDA_SLOTS:-2}"
     export SE_POOL_CUDA_MPS="${SE_POOL_CUDA_MPS:-1}"
@@ -72,7 +87,17 @@ start)
         [[ -e "$SE_ROOT/common/$asset" ]] || ln -s "$repo/common/$asset" "$SE_ROOT/common/$asset"
     done
 
-    if [[ ! -d "$camp" ]]; then
+    if [[ "$profile" == t17 ]]; then
+        PYTHONPATH=framework python3 - "$data/t17/development/task.json" "$name" <<'PY_T17'
+import os
+import sys
+from pathlib import Path
+from prepare_tsp_t17 import campaigns
+
+campaigns(Path(sys.argv[1]), sys.argv[2], Path(os.environ["SE_ROOT"]),
+          os.environ["SE_POOL_CUDA_SLOTS"], os.environ["SE_POOL_CUDA_MPS"])
+PY_T17
+    elif [[ ! -d "$camp" ]]; then
         task=framework/tasks/tsp_lkh2_formal.json
         paths=("upstream=$data/LKH-2.0.12" "train_dir=$data/t06/development/instances"
                "bks=$data/t06/development/bks.json")
@@ -108,8 +133,9 @@ PY
         if [[ -n "$mps" ]]; then printf 'quit\n' | nvidia-cuda-mps-control || true; fi
     }
     trap cleanup EXIT
-    trap 'touch "$camp/STOP"' INT TERM
-    rm -f "$SE_POOL/STOP" "$camp/STOP"
+    trap stop_members INT TERM
+    rm -f "$SE_POOL/STOP"
+    for member in "${members[@]}"; do rm -f "$member/STOP"; done
     if [[ "$profile" == t14 ]]; then
         deadline=$(<"$SE_ROOT/deadline.epoch")
         if [[ ! -f "$camp/enh/work/NOTICES.md" ]]; then
@@ -145,6 +171,28 @@ PY
     test -s "$SE_POOL/pool.hb"
     printf 'Agent CPUs %s, Pool cores %s, GPU slots %s, MPS %s\n' \
         "$SE_SESSION_CPUS" "$SE_NPOOL" "$SE_POOL_CUDA_SLOTS" "$SE_POOL_CUDA_MPS"
+    if [[ "$profile" == t17 ]]; then
+        pids=()
+        for member in "${members[@]}"; do
+            [[ ! -f "$member/DONE" && ! -f "$member/STOP" ]] || continue
+            (
+                if ! grep -q '^mean over seeds' "$member/logs/calib.out" 2>/dev/null; then
+                    taskset -c "$SE_SESSION_CPUS" python3 -u framework/judge.py "$member" calib >"$member/logs/calib.out" 2>&1
+                fi
+                [[ -f "$member/STOP" ]] || exec taskset -c "$SE_SESSION_CPUS" \
+                    python3 -u framework/drive.py "$member" >>"$member/logs/drive.out" 2>&1
+            ) 9>&- &
+            pids+=("$!")
+        done
+        result=0
+        for pid in "${pids[@]}"; do
+            while ! wait "$pid"; do
+                result=1
+                kill -0 "$pid" 2>/dev/null || break
+            done
+        done
+        exit "$result"
+    fi
     if ! grep -q '^mean over seeds' "$camp/logs/calib.out" 2>/dev/null; then
         setsid taskset -c "$SE_SESSION_CPUS" python3 -u framework/judge.py "$camp" calib \
             >"$camp/logs/calib.out" 2>&1 9>&- &
@@ -161,11 +209,15 @@ PY
     ;;
 stop)
     [[ -d "$camp" ]] || { echo "No such campaign" >&2; exit 1; }
-    touch "$camp/STOP"
+    stop_members
     ;;
 status)
     [[ -f "$camp/camp.json" ]] || { echo "No such campaign" >&2; exit 1; }
-    python3 framework/judge.py "$camp" status
+    for member in "${members[@]}"; do
+        [[ -f "$member/camp.json" ]] || continue
+        if [[ "$profile" == t17 ]]; then printf '\n%s\n' "${member##*/}"; fi
+        python3 framework/judge.py "$member" status
+    done
     if [[ -f "$SE_ROOT/deadline.epoch" ]]; then
         printf 'Campaign deadline %s (Asia/Shanghai)\n' \
             "$(TZ=Asia/Shanghai date -d "@$(<"$SE_ROOT/deadline.epoch")" '+%F %T')"
@@ -193,7 +245,11 @@ PY_STATUS
     ;;
 logs)
     [[ -d "$camp/logs" ]] || { echo "No such campaign" >&2; exit 1; }
-    tail -n 15 -F "$camp/logs/drive.log" "$camp/logs/judge.log" "$camp/priv/ledger.jsonl"
+    files=()
+    for member in "${members[@]}"; do
+        files+=("$member/logs/drive.log" "$member/logs/judge.log" "$member/priv/ledger.jsonl")
+    done
+    tail -n 15 -F "${files[@]}"
     ;;
 *) usage ;;
 esac

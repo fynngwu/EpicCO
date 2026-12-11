@@ -328,9 +328,10 @@ def _offer_items(camp):
                 src[sc] = _rows(SE / "camp" / sc)
             for r in src[sc]:
                 if r.get("type") == "commit" and r.get("version") == o.get("version"):
-                    bands = (r.get("paired") or {}).get("bands")
+                    score = r.get("paired") or {}
+                    bands = ((score.get("speed") or {}) if o.get("metric") == "speed" else score).get("bands")
         items.append({"name": name, "t": 0.0 if t is None else float(t), "mean": o.get("measured") or 0.0, "ev": ev, "cm": cm,
-                      "left": left.get(name), "bands": bands})
+                      "left": left.get(name), "bands": bands, "metric": o.get("metric")})
     items.sort(key=lambda it: (2 if it["cm"] else (1 if it["left"] else 0), it["t"]))
     return items, ta
 
@@ -358,7 +359,9 @@ def offer_index(camp):
             len(it["ev"]), best["paired"]["mean"], best["paired"].get("t", 0.0), best.get("suite"))
 
     def there(it):
-        s = "measured there %+.4f%%, t = %+.2f%s" % (it["mean"], it["t"], "" if it["t"] <= -ta else " (second gate)")
+        metric = " time to target" if it.get("metric") == "speed" else ""
+        s = "measured there%s %+.4f%%, t = %+.2f%s" % (
+            metric, it["mean"], it["t"], "" if it["t"] <= -ta else " (second gate)")
         b = it["bands"]
         if isinstance(b, dict) and b:
             s += "; by instance size there: " + ", ".join("%s: %+.3f%%" % (k.split(": ")[-1], v[1]) for k, v in sorted(b.items()))
@@ -465,6 +468,8 @@ def _general_step(camp, C, scouts):
             prev_own = bool(since)
             base_txt = ("your v%d, which it took over at %s," % (rb.get("from_version", 0), time.strftime("%H:%M", time.localtime(rb.get("t", 0))))
                         if rb else "the original solver")
+            speed = p.get("speed") if p.get("gate_metric") == "speed" else None
+            score = speed or p
             (d / "note.md").write_text("\n".join([
                 "# Offer %s" % name, "",
                 "A change committed by the `%s` scout project, which works on the same training instances as you, on its own "
@@ -472,6 +477,7 @@ def _general_step(camp, C, scouts):
                 "What it is, in its own words: %s" % _clean(r.get("note")), "",
                 "Measured there against its previous version: mean cost difference %+.4f%% (standard error %.4f, t = %+.2f, "
                 "seeds per instance %d). Negative = better." % (p.get("mean", 0.0), p.get("se", 0.0), p.get("t", 0.0), len(r.get("seeds") or [])), "",
+                ("Accepted for time to the same cost: %+.4f%% (t = %+.2f)." % (speed["mean"], speed["t"])) if speed else "",
                 "The scout's line of versions when it made this change: %s plus its own earlier committed changes since then%s. "
                 "`change.diff` shows the change alone, relative to that line; `after/` holds the %d changed file(s) in full as the "
                 "scout has them (%s)%s. Bring the change into your `src/` by editing (there is no `patch` tool here): where your "
@@ -484,7 +490,7 @@ def _general_step(camp, C, scouts):
                 "in the evaluation note which offer it is (for example `offer %s: ...`), and in `NOTES.md` what you decided "
                 "and why." % name, ""]))
             reg[name] = {"t": time.time(), "from": sc, "version": n, "hash": r.get("hash"), "own_version_then": own_v,
-                         "measured": p.get("mean"), "t_stat": p.get("t")}
+                         "measured": score.get("mean"), "t_stat": score.get("t"), "metric": "speed" if speed else None}
             with open(W / "NOTICES.md", "a") as f:
                 f.write("- %s: new offer `offers/%s/` from the %s scout: %s  [measured there %+.4f%%, t = %+.2f]. See its `note.md`.\n" % (
                     time.strftime("%H:%M"), name, lab, _clean(r.get("note"))[:140], p.get("mean", 0.0), p.get("t", 0.0)))

@@ -174,6 +174,19 @@ def time_to_target(record, target):
     return next((t for t, cost in record["trace"] if cost <= target), None)
 
 
+def paired_speed_delta(candidate, committed):
+    """Relative wall time at the same final quality, with the TSP timing deadband."""
+    if not committed or not committed.get("ok"):
+        return None
+    target = committed["cost"]
+    new, old = time_to_target(candidate, target), time_to_target(committed, target)
+    if new is None or old is None:
+        return None
+    if abs(new - old) < max(2 * POLL_SECONDS, 0.05 * old):
+        return 0.0
+    return 100 * (new - old) / max(old, POLL_SECONDS)
+
+
 def compare(items, candidate, committed):
     """Treat each instance as one vote after paired measurements on at least three seeds."""
     quality, speed = {}, {}

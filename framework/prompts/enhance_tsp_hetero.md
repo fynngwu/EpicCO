@@ -29,6 +29,7 @@ equal wall-clock time or faster convergence to the same verified solution qualit
 improvement promptly. Compare restart, perturbation, multi-start, deepening and bounded merge
 strategies as appropriate. Budget startup and cooperation, avoid work that cannot contribute
 before cutoff, and let verified trajectories guide how to spend the remaining time.
+{ref_text}{island_text}
 
 ### Starting knowledge from T13
 

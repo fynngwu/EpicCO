@@ -292,6 +292,8 @@ class Judge:
             if self.P.NAME == "tsp":
                 rec.update(protocol=v["protocol"], elapsed=v["elapsed"], deadline_hit=v["deadline_hit"],
                            observed_exit_s=v.get("observed_exit_s"), trace=v["trace"])
+                if self.C.get("research_profile") == "t17":
+                    rec.update(pool_cpu=r.get("cpu"), pool_start=r.get("start"))
             if r.get("gpu"):
                 rec["gpu"] = r["gpu"]
             out[(h, key)] = rec
@@ -717,7 +719,7 @@ class Judge:
                 out.append(r["cost"])
         return out
 
-    def v4_diff(self, names, cc, cseeds, kc, kseeds):
+    def v4_diff(self, names, cc, cseeds, kc, kseeds, speed=False):
         """Tree cc against tree kc: per instance 100 * (mean cost over cseeds - mean cost over kseeds) / the latter;
         mean over instances, standard error, t, wins/losses, and the mean per size band. Negative = cc is better."""
         size = {t[0]: t[2] for t in self.train}
@@ -725,12 +727,24 @@ class Judge:
         for nm in names:
             if nm not in size:
                 continue
+            if speed:
+                keys = ["train__%s__s%d" % (nm, seed) for seed in cseeds]
+                deltas = [tsp_protocol.paired_speed_delta(cc.get(key), kc.get(key)) for key in keys]
+                if any(delta is None for delta in deltas):
+                    return None
+                d.append((nm, sum(deltas) / len(deltas)))
+                continue
             a, b = self.v4_costs(cc, nm, cseeds), self.v4_costs(kc, nm, kseeds)
+            if self.C["v4"].get("wall_speed") and (len(a) != len(cseeds) or len(b) != len(kseeds)):
+                return None
             if a and b:
                 mb = sum(b) / len(b)
                 d.append((nm, reldiff(sum(a) / len(a), mb)))
         n = len(d)
-        if n < int(self.C.get("v4", {}).get("min_inst", 8)):
+        minimum = int(self.C["v4"].get("min_inst", 8))
+        if self.C["v4"].get("wall_speed"):
+            minimum = min(minimum, len(names))
+        if n < max(2, minimum):
             return None
         x = [v for _, v in d]
         m = sum(x) / n
@@ -738,7 +752,8 @@ class Judge:
         bands = {}
         for nm, v in d:
             bands.setdefault(self.band(size[nm]), []).append(v)
-        return {"n": n, "seeds": list(cseeds), "base_seeds": list(kseeds), "mean": m, "se": se, "t": (m / se) if se > 0 else 0.0,
+        t = m / se if se > 0 else (-1e6 if self.C["v4"].get("wall_speed") and m < 0 else 0.0)
+        return {"n": n, "seeds": list(cseeds), "base_seeds": list(kseeds), "mean": m, "se": se, "t": t,
                 "wins": sum(v < -1e-12 for v in x), "losses": sum(v > 1e-12 for v in x),
                 "bands": {b: [len(v), sum(v) / len(v)] for b, v in sorted(bands.items())}}
 
@@ -957,14 +972,33 @@ class Judge:
                     ef.write("%s baseline v%d\n%s\n" % (time.strftime("%F %T"), v, traceback.format_exc()))
         threading.Thread(target=work, daemon=True).start()
 
-    def round_means(self, names, cc, seeds, kc, bs):
+    def round_means(self, names, cc, seeds, kc, bs, speed=False):
         """Mean cost difference to the committed version in each round of candidate seeds (a round = cand_step seeds)."""
         k = max(1, int(self.C["v4"].get("cand_step", len(self.C["v4"].get("cand_seeds", [11])))))
         out = []
-        for i in range(0, len(seeds), k):
-            p = self.v4_diff(names, cc, seeds[i:i + k], kc, self.kseeds(seeds[i:i + k], bs))
+        first = len(self.first_round(bs)) if self.C["v4"].get("wall_speed") else k
+        for i in [0, *range(first, len(seeds), k)]:
+            block = seeds[i:i + (first if i == 0 else k)]
+            p = self.v4_diff(names, cc, block, kc, self.kseeds(block, bs), speed=speed)
             out.append(p["mean"] if p else None)
         return out
+
+    def v4_score(self, names, cc, seeds, kc, bs):
+        ps = self.v4_diff(names, cc, seeds, kc, self.kseeds(seeds, bs))
+        if ps and self.C["v4"].get("wall_speed"):
+            ps["speed"] = speed = self.v4_diff(names, cc, seeds, kc, seeds, speed=True)
+            if speed:
+                speed["rounds"] = self.round_means(names, cc, seeds, kc, bs, speed=True)
+        return ps
+
+    def v4_decrease(self, score, rounds):
+        V = self.C["v4"]
+        need = int(V.get("rounds", 2))
+        first_gate = not V.get("wall_speed") or len(rounds) < need
+        if first_gate and score["mean"] < 0 and score["t"] <= -float(V.get("t_accept", 2.33)):
+            return True
+        return (len(rounds) >= need and all(m is not None and m < 0 for m in rounds)
+                and score["mean"] < 0 and score["t"] <= -float(V.get("t_second", 0.0)))
 
     def gate4(self, h, ch, mc, ps, ps0, pb=None, rm=None):
         ta = float(self.C["v4"].get("t_accept", 2.33))
@@ -974,18 +1008,18 @@ class Judge:
             return False, "%d failed runs" % mc["fails"]
         if ps is None:
             return False, "no measurement"
-        if ps0 and ps0["mean"] > 0 and ps0["t"] > 1.0:
+        if ps0 and not self.C["v4"].get("wall_speed") and ps0["mean"] > 0 and ps0["t"] > 1.0:
             return False, ("on the current training set this tree is worse than the ORIGINAL solver (mean cost difference "
                            "%+.4f%%, t = %+.2f)" % (ps0["mean"], ps0["t"]))
         if self.C["v4"].get("rule") == "decrease2":
             need = int(self.C["v4"].get("rounds", 2))
             rm = rm or []
-            if ps["mean"] < 0 and ps["t"] <= -ta:           # clear enough: no further round needed
-                return True, ""
-            # second gate: lower in every round AND, over all the seeds together, at least t_second standard errors
-            # (11-12: "lower in two rounds" alone let changes with t = -0.58 / -0.48 through; the threshold is 0.6)
             t2 = float(self.C["v4"].get("t_second", 0.0))
-            if len(rm) >= need and all(m is not None and m < 0 for m in rm) and ps["mean"] < 0 and ps["t"] <= -t2:
+            if self.v4_decrease(ps, rm):
+                return True, ""
+            speed = ps.get("speed")
+            if speed and self.v4_decrease(speed, speed["rounds"]):
+                ps["gate_metric"] = "speed"
                 return True, ""
             return False, ("either an improvement of at least %.1f standard errors (now t = %+.2f), or a mean cost lower than "
                            "the committed version's in each of %d consecutive rounds of seeds (rounds measured: %s)%s" % (
@@ -1026,7 +1060,14 @@ class Judge:
             self.save()
             self.ledger({"type": "block_advance", "block": self.st["block"], "eval": eid,
                          "why": "a complete evaluation on the previous seeds did not pass"})
-        ch, h0 = self.v4_baseline(tag)
+        wall_speed = V.get("wall_speed")
+        if wall_speed:
+            ch, cbin, cerr = self.committed_build()
+            if cerr:
+                return 1, "COMMITTED BUILD FAILED\n" + cerr
+            h0 = tree_hash(self.priv / "versions" / "v0" / "src")
+        else:
+            ch, h0 = self.v4_baseline(tag)
         bs, seeds = self.bseeds(), list(V.get("cand_seeds", [11]))
         bs0 = list(V["base_seeds"])                    # the original's seeds (its calibration runs)
         if self.paired:                                # same seeds as the committed version's baseline, first round
@@ -1034,15 +1075,25 @@ class Judge:
         max_seeds = min(int(V.get("max_seeds", 3)), len(bs)) if self.paired else int(V.get("max_seeds", 3))
         ta, tt, ts = float(V.get("t_accept", 2.33)), float(V.get("t_try", 1.0)), float(V.get("t_stop", 0.5))
         allnames = [t[0] for t in self.train]
-        scr = self.v4_screen_names(ch, h0)
+        if wall_speed:
+            scr = [allnames[0], allnames[-1]] if suite == "screen" else allnames
+        else:
+            scr = self.v4_screen_names(ch, h0)
         kc, c0 = self.cache(ch), self.cache(h0)
-        nruns = [0]
+        nruns = 0
 
         def measure(names):
+            nonlocal kc, nruns
             its_ = self.v4_items(names, seeds)
-            plan = self.missing_runs(its_, [(h, bindir)])
-            nruns[0] += len(plan)
+            trees = [(h, bindir), (ch, cbin)] if wall_speed else [(h, bindir)]
+            plan = self.missing_runs(its_, trees)
+            if wall_speed:
+                order = {item[0]: i for i, item in enumerate(its_)}
+                plan.sort(key=lambda run: (order[run[2][0]], (run[0] == h) == (order[run[2][0]] % 2)))
+            nruns += len(plan)
             self.run_items(plan, tag)
+            if wall_speed:
+                kc = self.cache(ch)
             cc_ = self.cache(h)
             return cc_, any((it[0] in cc_ and not cc_[it[0]]["ok"]) for it in its_)
 
@@ -1053,25 +1104,28 @@ class Judge:
             band_hit = self.band_pass(self.v4_bandstats(allnames, cc, kc), {"t": 0.0})[0]   # from earlier measurements of this tree
             if h != ch and failed:
                 stopped = "a run failed on the screening subset"
-            elif h != ch and ps_s and ps_s["t"] > ts and not band_hit:
+            elif not wall_speed and h != ch and ps_s and ps_s["t"] > ts and not band_hit:
                 stopped = ("on the screening subset (%d instances) this tree is not better than the committed version: mean "
                            "cost difference %+.4f%%, t = %+.2f" % (ps_s["n"], ps_s["mean"], ps_s["t"]))
             else:
                 names = allnames
                 while True:
                     cc, failed = measure(allnames)
-                    ps = self.v4_diff(allnames, cc, seeds, kc, self.kseeds(seeds, bs))
+                    ps = self.v4_score(allnames, cc, seeds, kc, bs)
                     # adaptive re-measurement: promising but not yet conclusive -> one more seed, up to max_seeds
                     if h == ch or failed or ps is None or len(seeds) >= max_seeds:
                         break
                     if V.get("rule") == "decrease2":
-                        if ps["mean"] < 0 and ps["t"] <= -ta:
-                            break
                         rm_ = self.round_means(allnames, cc, seeds, kc, bs)
-                        if len(rm_) >= int(V.get("rounds", 2)) or not all(m is not None and m < 0 for m in rm_):
+                        speed = ps.get("speed")
+                        scores = [(ps, rm_)] + ([(speed, speed["rounds"])] if speed else [])
+                        if any(self.v4_decrease(score, rounds) for score, rounds in scores):
+                            break
+                        if not any(len(rounds) < int(V.get("rounds", 2)) and all(m is not None and m < 0 for m in rounds)
+                                   for _, rounds in scores):
                             break
                         seeds += [max(seeds) + 1 + q for q in range(int(V.get("cand_step", 1)))]
-                        if self.lazy():                # the committed version on the new round's seeds, now that they are needed
+                        if self.lazy() and not wall_speed:  # the committed version on the new round's seeds, now that they are needed
                             self.v4_baseline(tag, seeds=self.kseeds(seeds, bs))
                             kc = self.cache(ch)
                         continue
@@ -1084,7 +1138,7 @@ class Judge:
                         self.v4_baseline(tag, seeds=self.kseeds(seeds, bs))
                         kc = self.cache(ch)
         size_ = {t[0]: t[2] for t in self.train}
-        ps = self.v4_diff(names, cc, seeds, kc, self.kseeds(seeds, bs))
+        ps = self.v4_score(names, cc, seeds, kc, bs)
         ps0 = self.v4_diff(names, cc, seeds, c0, bs0) if ch != h0 else ps
         its, bits = self.v4_items(names, seeds), self.v4_items(names, self.kseeds(seeds, bs) if self.lazy() else bs)
         mc, mk, m0 = self.metrics(its, cc), self.metrics(bits, kc), self.metrics(self.v4_items(names, bs0), c0)
@@ -1094,11 +1148,20 @@ class Judge:
         ok, why = self.gate4(h, ch, mc, ps, ps0, pb, rm) if complete else (False, "not a complete `eval full`")
         wall = time.time() - t0
         L = ["# eval_%03d  suite=%s  tree=%s  committed=v%d  (%d instances, %d new runs, %.0fs)" % (
-            eid, suite, h, self.st["version"], len(names), nruns[0], wall), ""]
-        if suite == "screen":
+            eid, suite, h, self.st["version"], len(names), nruns, wall), ""]
+        if suite == "screen" and wall_speed:
+            L += ["Short screen on the first and last development instance in size/name order."]
+        elif suite == "screen":
             L += ["Screening subset: %d of the %d training instances (those on which the baseline runs do not all return the "
                   "same cost, every %d-th by size). For exploring; only `eval full` counts for a commit." % (
                       len(scr), len(allnames), max(1, int(V.get("screen_frac", 3)))), ""]
+        if wall_speed and ps:
+            speed = ps.get("speed")
+            if speed:
+                L += ["Paired time to the committed final cost: mean difference %+.4f%%, t = %+.2f. "
+                      "Seed-round means: %s." % (speed["mean"], speed["t"], speed["rounds"])]
+            else:
+                L += ["The speed gate requires every paired final cost to be preserved and reached."]
         if stopped:
             L += ["STOPPED EARLY: `eval full` measures the screening subset first, and %s. The remaining instances were not "
                   "run. The figures below are for the screening subset." % stopped, ""]
@@ -1194,13 +1257,14 @@ class Judge:
                 self.copy_log(r["log"], rd / "logs" / ("%s_s%d.log" % (name, seed)))
         with self.lock:
             self.st["last_eval"] = {"id": eid, "suite": suite, "hash": h, "m": mc, "mk": mk, "committed_hash": ch,
-                                    "seeds": seeds, "paired": ps, "complete": complete, "gate": bool(ok)}
+                                    "seeds": seeds, "paired": ps, "complete": complete, "gate": bool(ok),
+                                    "note": note, "gate_why": why}
             if spent:
                 self.st["block_spent"] = True
         self.save()
         self.ledger({"type": "eval", "id": eid, "suite": suite, "hash": h, "committed": self.st["version"], "m": mc, "mk": mk,
                      "block": self.st.get("block", 0), "block_spent": spent,
-                     "m0": m0, "note": note, "runs": nruns[0], "wall": wall, "seeds": seeds, "base_seeds": bs, "paired": ps,
+                     "m0": m0, "note": note, "runs": nruns, "wall": wall, "seeds": seeds, "base_seeds": bs, "paired": ps,
                      "paired_orig": ps0, "n_inst": len(names), "stopped_early": stopped, "gate": ok, "gate_why": why,
                      "gate_benchmark_only": ok, "bands": pb, "rounds": rm})
         return 0, txt
@@ -1229,7 +1293,7 @@ class Judge:
         if plan:
             self.run_items(plan, tag, prio=4)
         cc, kc, c0 = self.cache(h), self.cache(ch), self.cache(h0)
-        ps = self.v4_diff(names, cc, seeds, kc, self.kseeds(seeds, bs))
+        ps = self.v4_score(names, cc, seeds, kc, bs)
         ps0 = self.v4_diff(names, cc, seeds, c0, bs0) if ch != h0 else ps
         mc, mk = self.metrics(its, cc), self.metrics(self.v4_items(names, self.kseeds(seeds, bs) if self.lazy() else bs), kc)
         pb = self.v4_bandstats(names, cc, kc)
@@ -1256,6 +1320,9 @@ class Judge:
                      "rule": V.get("rule") or ("whole set" if (ps["mean"] < 0 and ps["t"] <= -float(V.get("t_accept", 2.33))) else "band")})
         if not self.st.get("sync_deferred"):            # (a take-over follows at once: its version gets the baseline)
             self.baseline_async(v)                      # fresh baseline of the new committed version, in the background
+        if ps.get("gate_metric") == "speed":
+            return 0, "committed as v%d: paired time to target improved %+.4f%% (t = %+.2f)." % (
+                v, ps["speed"]["mean"], ps["speed"]["t"])
         return 0, ("committed as v%d: mean cost difference to the previous committed version %+.4f%% (standard error %.4f, "
                    "t = %+.2f, seeds %s). The new committed version is measured again with fresh runs on other seeds (%s); "
                    "later comparisons use those, not the runs that won this commit (an evaluation waits for the ones it needs)."

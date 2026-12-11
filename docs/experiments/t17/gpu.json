@@ -1,0 +1,417 @@
+{
+  "probe": "T13 dense exact top-8 on uniform-4000, 101 checked sweeps per process",
+  "cpu_slots": 6,
+  "repeats": 3,
+  "exclusive": {
+    "pairs": [
+      [
+        {
+          "rc": 0,
+          "elapsed": 0.602949857711792,
+          "timed_out": false,
+          "cpu": 0,
+          "start": 1796961941.798403,
+          "cpu_s": 0.516728,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=34.6344 cuda_init_ms=200.211 kernel_med_ms=2.27226 h2d_kernel_d2h_med_ms=2.3324 full_min_ms=2.32042 full_max_ms=2.48421"
+        },
+        {
+          "rc": 0,
+          "elapsed": 0.501680850982666,
+          "timed_out": false,
+          "cpu": 1,
+          "start": 1796961942.4038439,
+          "cpu_s": 0.420553,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.9213 cuda_init_ms=117.451 kernel_med_ms=2.14016 h2d_kernel_d2h_med_ms=2.19752 full_min_ms=2.18759 full_max_ms=2.31257"
+        }
+      ],
+      [
+        {
+          "rc": 0,
+          "elapsed": 0.5024290084838867,
+          "timed_out": false,
+          "cpu": 2,
+          "start": 1796961943.2102635,
+          "cpu_s": 0.42263399999999995,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5542 cuda_init_ms=119.057 kernel_med_ms=2.14016 h2d_kernel_d2h_med_ms=2.19721 full_min_ms=2.18809 full_max_ms=2.31348"
+        },
+        {
+          "rc": 0,
+          "elapsed": 0.5013461112976074,
+          "timed_out": false,
+          "cpu": 3,
+          "start": 1796961943.714874,
+          "cpu_s": 0.42142599999999997,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5527 cuda_init_ms=116.733 kernel_med_ms=2.14016 h2d_kernel_d2h_med_ms=2.21184 full_min_ms=2.19536 full_max_ms=2.40343"
+        }
+      ],
+      [
+        {
+          "rc": 0,
+          "elapsed": 0.5020828247070312,
+          "timed_out": false,
+          "cpu": 4,
+          "start": 1796961944.421038,
+          "cpu_s": 0.41976399999999997,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.2716 cuda_init_ms=116.604 kernel_med_ms=2.14016 h2d_kernel_d2h_med_ms=2.19719 full_min_ms=2.18778 full_max_ms=2.41423"
+        },
+        {
+          "rc": 0,
+          "elapsed": 0.5014894008636475,
+          "timed_out": false,
+          "cpu": 5,
+          "start": 1796961944.9260454,
+          "cpu_s": 0.42295999999999995,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5511 cuda_init_ms=117.296 kernel_med_ms=2.14016 h2d_kernel_d2h_med_ms=2.21292 full_min_ms=2.20224 full_max_ms=2.34318"
+        }
+      ]
+    ],
+    "nvidia_smi_samples_percent_mib": [
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        43
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        32
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        32
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        15
+      ],
+      [
+        0,
+        32
+      ],
+      [
+        0,
+        119
+      ],
+      [
+        62,
+        119
+      ],
+      [
+        62,
+        15
+      ],
+      [
+        62,
+        15
+      ],
+      [
+        62,
+        15
+      ],
+      [
+        62,
+        15
+      ],
+      [
+        62,
+        32
+      ],
+      [
+        62,
+        119
+      ],
+      [
+        62,
+        119
+      ],
+      [
+        62,
+        15
+      ],
+      [
+        62,
+        15
+      ],
+      [
+        2,
+        32
+      ],
+      [
+        2,
+        119
+      ],
+      [
+        2,
+        119
+      ],
+      [
+        2,
+        15
+      ],
+      [
+        2,
+        15
+      ],
+      [
+        2,
+        15
+      ]
+    ]
+  },
+  "mps2": {
+    "pairs": [
+      [
+        {
+          "rc": 0,
+          "elapsed": 0.7041587829589844,
+          "timed_out": false,
+          "cpu": 0,
+          "start": 1796961945.968607,
+          "cpu_s": 0.558864,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5668 cuda_init_ms=177.634 kernel_med_ms=4.17997 h2d_kernel_d2h_med_ms=4.23879 full_min_ms=2.20028 full_max_ms=4.26735"
+        },
+        {
+          "rc": 0,
+          "elapsed": 0.7033569812774658,
+          "timed_out": false,
+          "cpu": 1,
+          "start": 1796961945.970028,
+          "cpu_s": 0.560661,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5407 cuda_init_ms=172.859 kernel_med_ms=4.18406 h2d_kernel_d2h_med_ms=4.23831 full_min_ms=2.25064 full_max_ms=4.2599"
+        }
+      ],
+      [
+        {
+          "rc": 0,
+          "elapsed": 0.703942060470581,
+          "timed_out": false,
+          "cpu": 2,
+          "start": 1796961946.8769884,
+          "cpu_s": 0.575866,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=34.0855 cuda_init_ms=106.235 kernel_med_ms=4.18406 h2d_kernel_d2h_med_ms=4.23851 full_min_ms=2.34509 full_max_ms=4.27533"
+        },
+        {
+          "rc": 0,
+          "elapsed": 0.7030603885650635,
+          "timed_out": false,
+          "cpu": 3,
+          "start": 1796961946.8785844,
+          "cpu_s": 0.570691,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=34.0136 cuda_init_ms=106.058 kernel_med_ms=4.17997 h2d_kernel_d2h_med_ms=4.23783 full_min_ms=3.64512 full_max_ms=4.26647"
+        }
+      ],
+      [
+        {
+          "rc": 0,
+          "elapsed": 0.7049984931945801,
+          "timed_out": false,
+          "cpu": 4,
+          "start": 1796961947.7848856,
+          "cpu_s": 0.582603,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5482 cuda_init_ms=101.738 kernel_med_ms=4.18406 h2d_kernel_d2h_med_ms=4.2387 full_min_ms=4.20257 full_max_ms=4.41948"
+        },
+        {
+          "rc": 0,
+          "elapsed": 0.6016836166381836,
+          "timed_out": false,
+          "cpu": 5,
+          "start": 1796961947.7868493,
+          "cpu_s": 0.556,
+          "probe": "n=4000 exact_keys=32000 cpu_ms=33.5604 cuda_init_ms=99.777 kernel_med_ms=4.18406 h2d_kernel_d2h_med_ms=4.23873 full_min_ms=2.36615 full_max_ms=4.25802"
+        }
+      ]
+    ],
+    "nvidia_smi_samples_percent_mib": [
+      [
+        2,
+        15
+      ],
+      [
+        2,
+        15
+      ],
+      [
+        2,
+        15
+      ],
+      [
+        0,
+        32
+      ],
+      [
+        0,
+        77
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        52
+      ],
+      [
+        0,
+        52
+      ],
+      [
+        0,
+        52
+      ],
+      [
+        0,
+        72
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        0,
+        145
+      ],
+      [
+        0,
+        52
+      ],
+      [
+        0,
+        52
+      ],
+      [
+        0,
+        52
+      ],
+      [
+        0,
+        73
+      ],
+      [
+        0,
+        241
+      ],
+      [
+        8,
+        241
+      ],
+      [
+        8,
+        241
+      ],
+      [
+        8,
+        241
+      ],
+      [
+        8,
+        52
+      ],
+      [
+        8,
+        52
+      ],
+      [
+        8,
+        52
+      ]
+    ]
+  }
+}
