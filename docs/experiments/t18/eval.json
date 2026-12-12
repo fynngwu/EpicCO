@@ -1,0 +1,60 @@
+{
+  "problem": "tsp",
+  "pool": "replay/pool",
+  "out": "replay/results",
+  "exclusive_pool": true,
+  "chunk": 6,
+  "suites_first": [
+    "test"
+  ],
+  "suites": {
+    "test": {
+      "dir": "inputs/test/instances",
+      "bks": "inputs/test/bks.json",
+      "instance_hashes": {
+        "test-uniform-4000": "05bc7c61a4192abe09d3452cfa8140340d99d75642f9410087f89caba0a7195f",
+        "test-clusters-4000": "29a2d622ee526068d72c9ef5dc801eff17b734dfd5d4179dff5182626d14042d",
+        "test-density-4000": "28a9b40dc690e2e7ee3bccb559560605f7b9dac56ad8c29b2fae0435bc5bf1e5",
+        "test-grid-4000": "d2aa21e6856bc75a2bc62b1badccb0c6e9c70d697fa46d4c0cbb420e45cc4e6f",
+        "test-strip-4000": "53113c7e355206b0aa002778b60fafeafa9fecf1e0504f281aaa2e1434607ab9"
+      },
+      "wall_budget_s": 30,
+      "seeds": [
+        810001,
+        810002,
+        810003
+      ]
+    },
+    "development_replay": {
+      "dir": "inputs/development/instances",
+      "bks": "inputs/development/bks.json",
+      "wall_budget_s": 30,
+      "seeds": [
+        820001,
+        820002,
+        820003
+      ],
+      "instance_hashes": {
+        "uniform-4000": "0cf698b453cd637d05e998fc47e92fe0f8e4d4125127a236d88ed1a95dc11dac",
+        "clusters-4000": "6e785dc3d658052629fd1287f08cd316cb17a34e00f4f2bf8a658e4699511bb9",
+        "density-4000": "e004ed951dd3f85f889d01a6e8b5370d1d556799adc94e36ced2ef423329da0f",
+        "grid-4000": "7fdb1dd7e624cfee37698787b8629f545fd6bbeed66cc3152ee0f241721b78ee",
+        "strip-4000": "659e6bd678fb8a4fc17b044cbb2a79d2f6c24d1fcd5229d26899656ba113f26d"
+      }
+    }
+  },
+  "arms": {
+    "original": {
+      "tree": "sources/original",
+      "opts": {
+        "lkh_runs": 10000
+      }
+    },
+    "candidate": {
+      "tree": "sources/candidate",
+      "opts": {
+        "lkh_runs": 10000
+      }
+    }
+  }
+}

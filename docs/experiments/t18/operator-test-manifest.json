@@ -1,0 +1,123 @@
+{
+  "id": "tsp-lkh2-t18-blind-v1",
+  "wall_budget_s": 30,
+  "test_seeds": [
+    810001,
+    810002,
+    810003
+  ],
+  "judge": {
+    "paired": true,
+    "wall_speed": true,
+    "rule": "decrease2",
+    "cand_seeds": [
+      1,
+      2
+    ],
+    "cand_step": 1,
+    "max_seeds": 3,
+    "min_inst": 5,
+    "rounds": 2,
+    "t_accept": 1.7,
+    "t_second": 0.6,
+    "t_stop": 0.5,
+    "block_step": 10,
+    "lazy_baseline": 2,
+    "fresh_after_fail": true
+  },
+  "islands": {
+    "G": {
+      "role": "generalist",
+      "seed_offset": 210000
+    },
+    "S1": {
+      "role": "specialist",
+      "seed_offset": 410000
+    },
+    "S2": {
+      "role": "specialist",
+      "seed_offset": 610000
+    }
+  },
+  "splits": {
+    "development": [
+      {
+        "name": "uniform-4000",
+        "family": "uniform",
+        "n": 4000,
+        "sha256": "0cf698b453cd637d05e998fc47e92fe0f8e4d4125127a236d88ed1a95dc11dac",
+        "seed": 170000,
+        "reference": 45617070
+      },
+      {
+        "name": "clusters-4000",
+        "family": "clusters",
+        "n": 4000,
+        "sha256": "6e785dc3d658052629fd1287f08cd316cb17a34e00f4f2bf8a658e4699511bb9",
+        "seed": 170001,
+        "reference": 24256436
+      },
+      {
+        "name": "density-4000",
+        "family": "density",
+        "n": 4000,
+        "sha256": "e004ed951dd3f85f889d01a6e8b5370d1d556799adc94e36ced2ef423329da0f",
+        "seed": 170002,
+        "reference": 40395584
+      },
+      {
+        "name": "grid-4000",
+        "family": "grid",
+        "n": 4000,
+        "sha256": "7fdb1dd7e624cfee37698787b8629f545fd6bbeed66cc3152ee0f241721b78ee",
+        "seed": 170003,
+        "reference": 54996599
+      },
+      {
+        "name": "strip-4000",
+        "family": "strip",
+        "n": 4000,
+        "sha256": "659e6bd678fb8a4fc17b044cbb2a79d2f6c24d1fcd5229d26899656ba113f26d",
+        "seed": 170004,
+        "reference": 9298150
+      }
+    ],
+    "test": [
+      {
+        "name": "test-uniform-4000",
+        "family": "uniform",
+        "n": 4000,
+        "seed": 292829416842409704717971845193181560486,
+        "sha256": "05bc7c61a4192abe09d3452cfa8140340d99d75642f9410087f89caba0a7195f"
+      },
+      {
+        "name": "test-clusters-4000",
+        "family": "clusters",
+        "n": 4000,
+        "seed": 78195880765777626289258255033811277141,
+        "sha256": "29a2d622ee526068d72c9ef5dc801eff17b734dfd5d4179dff5182626d14042d"
+      },
+      {
+        "name": "test-density-4000",
+        "family": "density",
+        "n": 4000,
+        "seed": 121616408179494608991667567898125797250,
+        "sha256": "28a9b40dc690e2e7ee3bccb559560605f7b9dac56ad8c29b2fae0435bc5bf1e5"
+      },
+      {
+        "name": "test-grid-4000",
+        "family": "grid",
+        "n": 4000,
+        "seed": 336776052770317002491411846941212575175,
+        "sha256": "d2aa21e6856bc75a2bc62b1badccb0c6e9c70d697fa46d4c0cbb420e45cc4e6f"
+      },
+      {
+        "name": "test-strip-4000",
+        "family": "strip",
+        "n": 4000,
+        "seed": 117733060542930500114906084936685480122,
+        "sha256": "53113c7e355206b0aa002778b60fafeafa9fecf1e0504f281aaa2e1434607ab9"
+      }
+    ]
+  }
+}
